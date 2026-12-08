@@ -1,0 +1,6 @@
+{
+  "name": "RelayShelf",
+  "description": "Your neighborhood's shelves, open 24/7. Borrow real books from trusted Drop-Spots, snap your shelf with AI spine recognition, and follow every book's QR Book Passport.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

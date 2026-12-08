@@ -1,0 +1,958 @@
+<!DOCTYPE html><html lang="en" class="scroll-smooth"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RelayShelf — Your Neighborhood&#39;s Shelves, Open 24/7</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="cc8d25a969417690===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1E5631',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#18512C',
+        'primary-container': '#EBF3E8',
+        'on-primary-container': '#003919',
+        'secondary': '#C86D51',
+        'on-secondary': '#1A1D1A',
+        'secondary-container': '#FFEDE8',
+        'on-secondary-container': '#793019',
+        'surface': '#FAF8F4',
+        'on-surface': '#1A1D1A',
+        'surface-card': '#FFFFFF',
+        'on-surface-card': '#1A1D1A',
+        'surface-container': '#F2F0ED',
+        'on-surface-container': '#1A1D1A',
+        'surface-container-high': '#E4E2DE',
+        'on-surface-variant': '#5C615C',
+        'outline': '#C8C6C3',
+        'outline-variant': '#E4E2DE',
+        'scrim': '#1A1D1A',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section-sm': '48px',
+        'section-lg': '80px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Fraunces"', 'sans-serif'],
+        'headline': ['"Fraunces"', 'sans-serif'],
+        'title': ['"Fraunces"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '62px', letterSpacing: '-1px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-lg': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-reveal': '500ms',
+        'hero-parallax': '0ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-reveal': '0ms',
+        'hero-parallax': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'card-reveal': 'cubic-bezier(0.2, 0, 0, 1)',
+        'hero-parallax': 'linear',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+
+    /* GPU-friendly scroll reveal */
+    .reveal-on-scroll {
+      opacity: 0;
+      transform: translate3d(0, 24px, 0);
+      transition: opacity 500ms cubic-bezier(0.2, 0, 0, 1), transform 500ms cubic-bezier(0.2, 0, 0, 1);
+      will-change: opacity, transform;
+    }
+    .reveal-on-scroll.is-visible {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+
+    /* Hero entrance fade-up */
+    @keyframes fadeUpIn {
+      from {
+        opacity: 0;
+        transform: translate3d(0, 18px, 0);
+      }
+      to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+      }
+    }
+    .hero-fade-up {
+      animation: fadeUpIn 650ms cubic-bezier(0.2, 0, 0, 1) forwards;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .reveal-on-scroll {
+        opacity: 1;
+        transform: none;
+        transition: none;
+      }
+      .hero-fade-up {
+        animation: none;
+        opacity: 1;
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary-container selection:text-on-primary-container">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- 1. Sticky Translucent Header -->
+    <header class="sticky top-0 z-50 bg-surface/90 backdrop-blur-md border-b border-outline-variant">
+      <div class="max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg lg:px-gutter-xl h-[76px] flex items-center justify-between gap-gutter-md">
+        <!-- Left: Wordmark + Location Pill -->
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <a href="#top" class="inline-flex items-center gap-gutter-sm shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded">
+            <span class="w-[36px] h-[36px] rounded-full bg-primary text-on-primary inline-flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu_book</span>
+            </span>
+            <span data-design-text-token="title-lg" class="font-headline text-title-lg text-on-surface tracking-tight">RelayShelf</span>
+          </a>
+
+          <!-- COMPONENT: chip-with-icon -->
+          <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" onclick="document.getElementById(&#39;drop-spots&#39;).scrollIntoView({ behavior: &#39;smooth&#39; })" class="hidden md:inline-flex items-center gap-gutter-xs min-h-[44px] min-w-0 px-gutter-md py-gutter-xs rounded-full bg-primary-container text-on-primary-container border border-outline-variant hover:bg-surface-container-high transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span class="material-symbols-outlined text-[18px] text-primary shrink-0" aria-hidden="true">location_on</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Greenview Circle • 412 books nearby</span>
+          </button>
+        </div>
+
+        <!-- Center: Clean Navigation Links -->
+        <nav aria-label="Primary" class="hidden lg:flex items-center gap-gutter-md shrink-0">
+          <a href="#nearby-books" class="inline-flex items-center min-h-[44px] px-gutter-xs font-label text-label-md text-on-surface hover:text-primary transition-colors duration-state-change">
+            <span data-design-text-token="label-md">Nearby Books</span>
+          </a>
+          <a href="#drop-spots" class="inline-flex items-center min-h-[44px] px-gutter-xs font-label text-label-md text-on-surface hover:text-primary transition-colors duration-state-change">
+            <span data-design-text-token="label-md">Drop-Spots</span>
+          </a>
+          <a href="#digital-library" class="inline-flex items-center min-h-[44px] px-gutter-xs font-label text-label-md text-on-surface hover:text-primary transition-colors duration-state-change">
+            <span data-design-text-token="label-md">Digital Library</span>
+          </a>
+          <a href="#how-it-works" class="inline-flex items-center min-h-[44px] px-gutter-xs font-label text-label-md text-on-surface hover:text-primary transition-colors duration-state-change">
+            <span data-design-text-token="label-md">How It Works</span>
+          </a>
+        </nav>
+
+        <!-- Right: CTA Button + Mobile Menu Trigger -->
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <!-- COMPONENT: button-with-icon -->
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" onclick="openActionModal(&#39;share&#39;)" class="inline-flex items-center justify-center gap-gutter-sm min-h-[44px] px-gutter-md sm:px-gutter-lg py-gutter-sm rounded-full bg-primary text-on-primary hover:bg-primary-hover active:scale-[0.98] transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">photo_camera</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg hidden sm:inline">Snap &amp; Share a Book</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sm:hidden">Snap &amp; Share</span>
+          </button>
+
+          <button type="button" aria-label="Toggle navigation menu" onclick="document.getElementById(&#39;mobile-nav&#39;).classList.toggle(&#39;hidden&#39;)" class="lg:hidden inline-flex items-center justify-center w-[44px] h-[44px] rounded-full bg-surface-card border border-outline-variant text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">menu</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Dropdown Nav -->
+      <div id="mobile-nav" class="hidden lg:hidden border-t border-outline-variant bg-surface px-gutter-md py-gutter-md">
+        <div class="flex flex-col gap-gutter-xs">
+          <a href="#nearby-books" onclick="document.getElementById(&#39;mobile-nav&#39;).classList.add(&#39;hidden&#39;)" class="min-h-[44px] flex items-center px-gutter-sm rounded font-label text-label-lg text-on-surface hover:bg-surface-container">Nearby Books</a>
+          <a href="#drop-spots" onclick="document.getElementById(&#39;mobile-nav&#39;).classList.add(&#39;hidden&#39;)" class="min-h-[44px] flex items-center px-gutter-sm rounded font-label text-label-lg text-on-surface hover:bg-surface-container">Drop-Spots</a>
+          <a href="#digital-library" onclick="document.getElementById(&#39;mobile-nav&#39;).classList.add(&#39;hidden&#39;)" class="min-h-[44px] flex items-center px-gutter-sm rounded font-label text-label-lg text-on-surface hover:bg-surface-container">Digital Library</a>
+          <a href="#how-it-works" onclick="document.getElementById(&#39;mobile-nav&#39;).classList.add(&#39;hidden&#39;)" class="min-h-[44px] flex items-center px-gutter-sm rounded font-label text-label-lg text-on-surface hover:bg-surface-container">How It Works</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="flex-1">
+
+      <!-- 2. Full-Bleed Real-Scenario Hero (Parallax Scroll Background) -->
+      <section class="relative min-h-screen flex items-center overflow-hidden bg-scrim">
+        <!-- Parallax Background Photo -->
+        <div id="hero-parallax-layer" class="absolute inset-0 scale-105 will-change-transform">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCAyJdPLDJ_uX3XfE_Ke54qI_-pQxGXwRbP-1-pNnEm7ktOpOBK7bBWaAmIxA-x78BM9-Tu23fxydugRrRGQRxVKMuekib9XjCrPPN1_ZgoYl8Nd7K9n7E5qfusdH6GsrPe_HLJuLFIY6PpWNdxklZ2kpqe6_XkaiRoVAjTFNcu6V_mzgaob7TYuxZ71M216U8uMYkZYtaCQ3-XSH1cK531nmEEhw9DPl-pCx4V9gRpgtwkSox7Euyb" alt="Sunlit neighborhood cafe window with a wooden RelayShelf Drop-Spot book crate in morning light" class="w-full h-full object-cover object-center" data-stitch-original-src="357cf902d767ee3d===../../images/hero_cafe_crate.jpg">
+        </div>
+        <!-- Subtle Warm/Dark Scrim for Effortless Legibility -->
+        <div class="absolute inset-0 bg-scrim/70 md:bg-transparent md:bg-gradient-to-r md:from-scrim/85 md:via-scrim/65 md:to-scrim/25"></div>
+        <div class="absolute inset-0 bg-gradient-to-t from-scrim/75 via-transparent to-scrim/35"></div>
+
+        <!-- Hero Content -->
+        <div class="relative z-10 w-full max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg lg:px-gutter-xl py-section-lg flex flex-col justify-between min-h-[calc(100vh-76px)] gap-gutter-xl">
+          <div class="max-w-2xl my-auto flex flex-col gap-gutter-lg hero-fade-up">
+            <div class="inline-flex items-center gap-gutter-sm self-start px-gutter-md py-gutter-xs rounded-full bg-surface/95 text-on-surface border border-outline-variant">
+              <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">verified</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Trusted by 14 Greenview Circle Drop-Spots</span>
+            </div>
+
+            <!-- COMPONENT: typography-display -->
+            <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg" class="font-display text-display-lg-mobile md:text-display-lg text-on-primary text-balance">Your neighborhood&#39;s shelves, open 24/7.</h1>
+
+            <!-- COMPONENT: typography-body -->
+            <p data-component-id="typography-body" data-component-type="typography" data-component-variant="body" data-design-text-token="body-lg" class="font-body text-body-lg text-on-primary max-w-xl text-pretty">Borrow real books from trusted spots down the street, follow their journey, or unlock instant free digital copies anytime.</p>
+
+            <!-- Prominent Clean Search Bar -->
+            <!-- COMPONENT: searchbar-standard -->
+            <form data-component-id="searchbar-standard" data-component-type="searchbar" data-component-variant="standard" role="search" onsubmit="handleHeroSearch(event)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-gutter-sm p-gutter-sm rounded-xl sm:rounded-full bg-surface-card border border-outline-variant shadow-lg max-w-xl">
+              <div class="flex items-center flex-1 gap-gutter-sm pl-gutter-md">
+                <span class="material-symbols-outlined text-[20px] text-on-surface-variant" aria-hidden="true">search</span>
+                <input id="hero-search-input" type="search" aria-label="Search by title, author, or exam subject" placeholder="Search by title, author, or exam subject..." class="w-full border-0 bg-transparent text-body-md text-on-surface placeholder:text-on-surface-variant focus:ring-0 py-gutter-sm">
+              </div>
+              <button type="submit" aria-label="Browse Nearby" class="inline-flex items-center justify-center min-h-[44px] px-gutter-lg py-gutter-sm rounded-full bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change ease-state-change shrink-0">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Browse Nearby</span>
+              </button>
+            </form>
+          </div>
+
+          <!-- Bottom-Right Floating Translucent Live-Activity Card -->
+          <div class="flex justify-end hero-fade-up">
+            <div class="max-w-md bg-surface/95 backdrop-blur-md text-on-surface rounded-md border border-outline-variant p-gutter-md shadow-lg flex items-start gap-gutter-md">
+              <span class="w-[40px] h-[40px] rounded-full bg-secondary-container text-on-secondary-container inline-flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">local_library</span>
+              </span>
+              <div class="flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Live Drop-Spot Activity</span>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface text-balance">
+                  Meera just dropped <span class="font-semibold">&#39;The Palace of Illusions&#39;</span> at Banyan Brew Cafe • <span class="tabular-nums">180m</span> away • <span class="tabular-nums text-on-surface-variant">4 mins ago</span>
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Sticky Split-Screen "How It Works" (Scroll-Triggered Narrative) -->
+      <section id="how-it-works" class="py-section-lg max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg lg:px-gutter-xl">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+          <!-- Left Column: Sticky Progress Steps -->
+          <div class="lg:col-span-5 lg:sticky lg:top-28 flex flex-col gap-gutter-lg">
+            <div class="flex flex-col gap-gutter-sm">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-primary">How RelayShelf Works</span>
+              <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance">
+                Share a book in under 60 seconds.
+              </h2>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant max-w-prose text-pretty">
+                No shipping boxes, no awkward DM scheduling, and no late fees. Just your neighborhood&#39;s everyday cafes and lobbies.
+              </p>
+            </div>
+
+            <ol class="flex flex-col gap-gutter-md">
+              <li class="bg-surface-card rounded-md border border-outline-variant p-gutter-md flex items-start gap-gutter-md">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm px-gutter-sm py-gutter-xs rounded bg-primary-container text-on-primary-container shrink-0 tabular-nums">01</span>
+                <div class="flex flex-col gap-gutter-xs">
+                  <h3 data-design-text-token="title-md" class="font-body text-title-md text-on-surface">Snap Your Shelf (10s AI Scan)</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Point your phone at up to 5 book spines at once. RelayShelf logs titles, editions, and digital backups automatically.</p>
+                </div>
+              </li>
+              <li class="bg-surface-card rounded-md border border-outline-variant p-gutter-md flex items-start gap-gutter-md">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm px-gutter-sm py-gutter-xs rounded bg-primary-container text-on-primary-container shrink-0 tabular-nums">02</span>
+                <div class="flex flex-col gap-gutter-xs">
+                  <h3 data-design-text-token="title-md" class="font-body text-title-md text-on-surface">Drop or Pick Up Nearby (No Meetups)</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Leave books inside any labeled cafe, apartment lobby, or campus crate on your daily walk.</p>
+                </div>
+              </li>
+              <li class="bg-surface-card rounded-md border border-outline-variant p-gutter-md flex items-start gap-gutter-md">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm px-gutter-sm py-gutter-xs rounded bg-primary-container text-on-primary-container shrink-0 tabular-nums">03</span>
+                <div class="flex flex-col gap-gutter-xs">
+                  <h3 data-design-text-token="title-md" class="font-body text-title-md text-on-surface">Scan QR &amp; Leave a Margin Note</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Scan the inside-cover QR Book Passport to check out, read previous neighbors&#39; notes, and pass it forward.</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+
+          <!-- Right Column: Scroll-Animated Visual Cards -->
+          <div class="lg:col-span-7 flex flex-col gap-gutter-xl">
+            <article class="reveal-on-scroll bg-surface-card rounded-lg border border-outline-variant overflow-hidden shadow-sm">
+              <div class="aspect-[4/3] w-full overflow-hidden bg-surface-container">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrC4AqDaktZNtexXjX3O6DCzu8aVmq99KLqYIm6Gxo6B4x4kjlVtLKttNxGjBf7JLHrIN5XMp6BmYzTKGO1f56AhooqmVP6J_vpilPXUEi82kHxhBtdLKkwcACCRLITeJkWp1MtnRMRsSU6MUKm-imMQQHKkXYM_8GvJSJHAKctr4ua013faVEvibPAgKpQ8y9g0Og9hTjut2QoohImWn0MzgLGW42S3bFBfsExdhsZEKfvcyRSKqZhU" alt="Smartphone camera scanning five book spines on a wooden home shelf" class="w-full h-full object-cover" data-stitch-original-src="6007850e8047c201===../../images/how_scan_shelf.jpg">
+              </div>
+              <div class="p-gutter-lg flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+                <div>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Step 01 • AI Spine Recognition</span>
+                  <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">5 spines cataloged in 10 seconds</h3>
+                </div>
+                <span data-design-text-token="label-md" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-md shrink-0">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">auto_awesome</span>
+                  Auto-ISBN Match
+                </span>
+              </div>
+            </article>
+
+            <article class="reveal-on-scroll bg-surface-card rounded-lg border border-outline-variant overflow-hidden shadow-sm" style="transition-delay: 80ms;">
+              <div class="aspect-[4/3] w-full overflow-hidden bg-surface-container">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrDF3ihXFkxri3NBzRWxboGxkAlftwkSm9iVuIAM9ybKQCZ3QO0EgGOOlmMxEaXFwRtz0vXF3GhL6-iS5HEvPWHJzUMpU1qQLQFTwZ5x_4LOtAHJw9bbzT1v4daZxg3k9vyBhG5VdJofqeAIw4xSbBq2DtPhP2WsViB4d29CyMY-yYUmSDRntj3XOtd1QM_yDUyc-15NlJvuldqy81hRtz31aqmNoSIR2e8EqdqV18l3ASVZ3IOgdn-1" alt="Hands placing a paperback into a wooden neighborhood cafe Drop-Spot crate with QR sticker" class="w-full h-full object-cover" data-stitch-original-src="1787c491fa425c80===../../images/how_drop_crate.jpg">
+              </div>
+              <div class="p-gutter-lg flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+                <div>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Step 02 • Trusted Local Crates</span>
+                  <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Drop at Banyan Brew Cafe or Oakwood Lobby</h3>
+                </div>
+                <span data-design-text-token="label-md" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-md shrink-0">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">storefront</span>
+                  Zero Meetups
+                </span>
+              </div>
+            </article>
+
+            <article class="reveal-on-scroll bg-surface-card rounded-lg border border-outline-variant overflow-hidden shadow-sm" style="transition-delay: 140ms;">
+              <div class="aspect-[4/3] w-full overflow-hidden bg-surface-container">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrDbq1mWT4NM2UmMA9obHtSee5w9-1Atwr14PhcrbaABiJoX52N0eVuzgRt5L79mltvRibwflBuPyOfD_P2aNqe8Dy5mLfH5DFm9RwPibqe6gcOCG3XyTElyHMHQqMI8G4K2rnj-KBB2zDsrU6KfzxX0SIWRkND7-Yk4iKipieNrlr0DSTjfycyjZSiVHP66H2D63H0goM3R6KqV21es3NpoZ9PYucKSYABZTEejOdshjsq0NTUuM20E" alt="Open paperback on a wooden cafe table with a coffee cup and handwritten margin note" class="w-full h-full object-cover" data-stitch-original-src="8fa6af4d7deec4d8===../../images/how_margin_note.jpg">
+              </div>
+              <div class="p-gutter-lg flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+                <div>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Step 03 • QR Book Passport</span>
+                  <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Read &amp; leave a Digital Margin Note</h3>
+                </div>
+                <span data-design-text-token="label-md" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-container text-on-surface font-label text-label-md shrink-0">
+                  <span class="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">qr_code_2</span>
+                  Passport #RS-408
+                </span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Live Neighborhood Bookshelf Grid (Staggered Scroll Fade-In) -->
+      <section id="nearby-books" class="py-section-lg bg-surface-card border-y border-outline-variant">
+        <div class="max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg lg:px-gutter-xl flex flex-col gap-gutter-xl">
+          <div class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-lg">
+            <div class="flex flex-col gap-gutter-sm">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-primary">Live Community Catalog</span>
+              <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance">
+                On shelves around Greenview Circle right now
+              </h2>
+            </div>
+            <p id="catalog-count" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant tabular-nums">
+              Showing 6 featured books
+            </p>
+          </div>
+
+          <!-- Horizontal Filter Pills -->
+          <div class="flex items-center gap-gutter-sm overflow-x-auto pb-gutter-xs" role="group" aria-label="Filter neighborhood books">
+            <button data-component-id="chip-filter-active" data-component-type="chip" data-component-variant="filter" aria-pressed="true" type="button" data-filter="all" onclick="filterBooks(&#39;all&#39;, this)" class="filter-pill inline-flex items-center justify-center min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-primary text-on-primary transition-colors duration-state-change ease-state-change shrink-0">
+              <span data-design-text-token="label-md" class="font-label text-label-md">All Nearby</span>
+            </button>
+            <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" data-filter="available" onclick="filterBooks(&#39;available&#39;, this)" class="filter-pill inline-flex items-center justify-center min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-surface text-on-surface border border-outline-variant hover:bg-surface-container transition-colors duration-state-change ease-state-change shrink-0">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Available Now</span>
+            </button>
+            <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" data-filter="relay" onclick="filterBooks(&#39;relay&#39;, this)" class="filter-pill inline-flex items-center justify-center min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-surface text-on-surface border border-outline-variant hover:bg-surface-container transition-colors duration-state-change ease-state-change shrink-0">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Relay Mode</span>
+            </button>
+            <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" data-filter="exam" onclick="filterBooks(&#39;exam&#39;, this)" class="filter-pill inline-flex items-center justify-center min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-surface text-on-surface border border-outline-variant hover:bg-surface-container transition-colors duration-state-change ease-state-change shrink-0">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Exam &amp; Study</span>
+            </button>
+            <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" data-filter="digital" onclick="filterBooks(&#39;digital&#39;, this)" class="filter-pill inline-flex items-center justify-center min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-surface text-on-surface border border-outline-variant hover:bg-surface-container transition-colors duration-state-change ease-state-change shrink-0">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Instant Digital Backup</span>
+            </button>
+          </div>
+
+          <!-- Bookshelf Grid -->
+          <div id="books-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-lg items-stretch">
+
+            <!-- Book 1: Atomic Habits -->
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" data-tags="all available relay" data-search="atomic habits james clear banyan brew cafe" style="transition-delay: 0ms;" class="book-card reveal-on-scroll bg-surface rounded-md border border-outline-variant p-gutter-md shadow-sm flex flex-col justify-between gap-gutter-md h-full">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="aspect-[3/4] w-full overflow-hidden rounded bg-surface-container">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrB5ubulYuAhGIhu3Z1fEFUpUzQcB4fmhGoVuFfoyUxtoGuS6PZNGA0KzlkoLpu1Fe9fMmbiNMO70sDbs8KuZCNNkqydDqt30j8JLvEPM2FuuS3z7HHi4Sqmp9mHBF6A5R72lUe1viBOcFbhNhgSbfyAtIsPeguZI0aVDj-PhQh_RrgIGY6a8xlTLh9Q2o5DWF5Qf5xk5NHbfg9G2HOeGAfAF5M2uJ6Ougl3z0_ASk2_RMMbbq_taNamCEv9" alt="Atomic Habits by James Clear" class="w-full h-full object-cover" data-stitch-original-src="50d3b748cf0b8661===../../images/book_atomic_habits.jpg">
+                </div>
+                <div class="flex flex-wrap items-center gap-gutter-xs">
+                  <span data-design-text-token="label-sm" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Relay Book</span>
+                  <span data-design-text-token="label-sm" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-surface-card border border-outline-variant text-on-surface-variant font-label text-label-sm tabular-nums">210m • Banyan Brew Cafe</span>
+                </div>
+                <header>
+                  <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Atomic Habits</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">James Clear</p>
+                </header>
+              </div>
+              <footer>
+                <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="openActionModal(&#39;reserve&#39;, &#39;Atomic Habits&#39;, &#39;Banyan Brew Cafe (210m)&#39;)" class="w-full inline-flex items-center justify-center min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg">Reserve Pickup</span>
+                </button>
+              </footer>
+            </article>
+
+            <!-- Book 2: The Alchemist -->
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" data-tags="all available relay" data-search="the alchemist paulo coelho oakwood lobby" style="transition-delay: 60ms;" class="book-card reveal-on-scroll bg-surface rounded-md border border-outline-variant p-gutter-md shadow-sm flex flex-col justify-between gap-gutter-md h-full">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="aspect-[3/4] w-full overflow-hidden rounded bg-surface-container">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrBiKSuWZZpzif6AvHRnGMKwKhUX7ssKb9gSPPZ04vgQk2GRthe_AP9QRaCDcBtuv8tY_lYr-V2mgYY1eYOx8TRKPddARsw5frnneynpGJUV0rTp6hR3NzrWgmMwmt9STSnTPvYvUGkqjmmzFIuvu-qRuw-HyE9H4C2UBK8irsi5F3SGxunMsS9xK0Pu_2JVTiXHlUV3PEAUmtpBGj3s3qW6-MndGBMTv0XA0axorf5QrSeunk7Plvk" alt="The Alchemist by Paulo Coelho" class="w-full h-full object-cover" data-stitch-original-src="53706c220c9ecd95===../../images/book_alchemist.jpg">
+                </div>
+                <div class="flex flex-wrap items-center gap-gutter-xs">
+                  <span data-design-text-token="label-sm" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Relay Book</span>
+                  <span data-design-text-token="label-sm" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-surface-card border border-outline-variant text-on-surface-variant font-label text-label-sm tabular-nums">120m • Oakwood Lobby</span>
+                </div>
+                <header>
+                  <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">The Alchemist</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Paulo Coelho</p>
+                </header>
+              </div>
+              <footer>
+                <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="openActionModal(&#39;reserve&#39;, &#39;The Alchemist&#39;, &#39;Oakwood Lobby (120m)&#39;)" class="w-full inline-flex items-center justify-center min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg">Reserve Pickup</span>
+                </button>
+              </footer>
+            </article>
+
+            <!-- Book 3: Deep Work (Checked Out -> Digital Backup) -->
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" data-tags="all exam digital" data-search="deep work cal newport campus desk study" style="transition-delay: 120ms;" class="book-card reveal-on-scroll bg-surface rounded-md border border-outline-variant p-gutter-md shadow-sm flex flex-col justify-between gap-gutter-md h-full">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="aspect-[3/4] w-full overflow-hidden rounded bg-surface-container">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrBakLXepM8qA3ULl4g985c26qBLCbQnMxfBvLGgnKj4DQe-hiFeMrzBwF_ruFCmLGWzKaRj0gsYOAOAylYLfsPenLeG88A_YK2MPZIJUYaKzlM1fqHvwYTmO2ANk9J5oj7DH7tNuOhR69NWArWoYa1xyN6yatab-n3W8eeZbs_fDQMrJsBSVtfqaDfMy-tyh4fs2ShNMohbTAznouldF497RuQ9XiwfgSNOOTknsnMVS90qeN0BC-Pa" alt="Deep Work by Cal Newport" class="w-full h-full object-cover" data-stitch-original-src="2f81751d7a95d270===../../images/book_deep_work.jpg">
+                </div>
+                <div class="flex flex-wrap items-center gap-gutter-xs">
+                  <span data-design-text-token="label-sm" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-secondary-container text-on-secondary-container border border-secondary font-label text-label-sm">Return in 14d</span>
+                  <span data-design-text-token="label-sm" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-surface-card border border-outline-variant text-on-surface-variant font-label text-label-sm">Checked Out • Campus Desk</span>
+                </div>
+                <header>
+                  <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Deep Work</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Cal Newport</p>
+                </header>
+              </div>
+              <footer>
+                <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" onclick="openActionModal(&#39;digital&#39;, &#39;Deep Work&#39;, &#39;Instant Digital Summary &amp; Notes&#39;)" class="w-full inline-flex items-center justify-center min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-surface-card text-primary border border-primary hover:bg-primary-container transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg">Read Digital Backup</span>
+                </button>
+              </footer>
+            </article>
+
+            <!-- Book 4: Ikigai -->
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" data-tags="all available relay" data-search="ikigai hector garcia francesc miralles corner bean cafe" style="transition-delay: 0ms;" class="book-card reveal-on-scroll bg-surface rounded-md border border-outline-variant p-gutter-md shadow-sm flex flex-col justify-between gap-gutter-md h-full">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="aspect-[3/4] w-full overflow-hidden rounded bg-surface-container">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrDn1NX184aZXS3hg1mq4XN6XdlKqT7kOUCa3328D9KMfk6XdCDIjkmg_pyGTpYZYt2yJ4z4WruMMm8c8Bf1ZG1ztCOwFhZda1qVZdhb0nOEWQhhc_k9xBtAS2-z1EXMOJvziFd0BPvnUPVMNgW1sz-ZlgquRaRkWmkkJvMRbJXsFQuzVlQm4eJHCCZJb-ihbK_D-6x_9GUzK0hhDq-jJJg4dxrEBgOwG6OR80DdDxWMQZwgx2A" alt="Ikigai by Héctor García and Francesc Miralles" class="w-full h-full object-cover" data-stitch-original-src="5381cfa30c877a37===../../images/book_ikigai.jpg">
+                </div>
+                <div class="flex flex-wrap items-center gap-gutter-xs">
+                  <span data-design-text-token="label-sm" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Relay Book</span>
+                  <span data-design-text-token="label-sm" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-surface-card border border-outline-variant text-on-surface-variant font-label text-label-sm tabular-nums">180m • Corner Bean Cafe</span>
+                </div>
+                <header>
+                  <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Ikigai</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Héctor García &amp; Francesc Miralles</p>
+                </header>
+              </div>
+              <footer>
+                <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="openActionModal(&#39;reserve&#39;, &#39;Ikigai&#39;, &#39;Corner Bean Cafe (180m)&#39;)" class="w-full inline-flex items-center justify-center min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg">Reserve Pickup</span>
+                </button>
+              </footer>
+            </article>
+
+            <!-- Book 5: Algorithms Unlocked -->
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" data-tags="all available exam digital" data-search="algorithms unlocked thomas cormen exam study campus desk" style="transition-delay: 60ms;" class="book-card reveal-on-scroll bg-surface rounded-md border border-outline-variant p-gutter-md shadow-sm flex flex-col justify-between gap-gutter-md h-full">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="aspect-[3/4] w-full overflow-hidden rounded bg-surface-container">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrAkdeRLDRRUHiIQb8EaBa_CAnxB6ywZKsR3j3Rs2cZPhG4HzLSo9GMv5lwkvH0bukVIadnaw4OvJBbBR75i5kIe-9m49yEdagHRwmvLspyHt2f_EUS_ao8o7ksnD0FXAEPNpGuGKngxJUg0gaTyMRm4bNtYUgLGdk9dH9S0akXPINaLbV_EkOC5xCSdk4KjMC3QSqlsYWMJFsN3da0y0nhTOwFN8W5Ok3_MiBOwpku7plEr-4mWFLf6" alt="Algorithms Unlocked by Thomas H. Cormen" class="w-full h-full object-cover" data-stitch-original-src="79ce0cf3feef641d===../../images/book_algorithms.jpg">
+                </div>
+                <div class="flex flex-wrap items-center gap-gutter-xs">
+                  <span data-design-text-token="label-sm" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-surface-card border border-secondary text-on-secondary-container font-label text-label-sm">Return in 14d</span>
+                  <span data-design-text-token="label-sm" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-surface-card border border-outline-variant text-on-surface-variant font-label text-label-sm tabular-nums">340m • Campus Desk</span>
+                </div>
+                <header>
+                  <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Algorithms Unlocked</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Thomas H. Cormen</p>
+                </header>
+              </div>
+              <footer>
+                <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="openActionModal(&#39;reserve&#39;, &#39;Algorithms Unlocked&#39;, &#39;Campus Desk (340m)&#39;)" class="w-full inline-flex items-center justify-center min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg">Reserve Pickup</span>
+                </button>
+              </footer>
+            </article>
+
+            <!-- Book 6: Malgudi Days -->
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" data-tags="all available relay digital" data-search="malgudi days rk narayan corner bakery" style="transition-delay: 120ms;" class="book-card reveal-on-scroll bg-surface rounded-md border border-outline-variant p-gutter-md shadow-sm flex flex-col justify-between gap-gutter-md h-full">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="aspect-[3/4] w-full overflow-hidden rounded bg-surface-container">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrCortXzuqZlGB5hZRFIEpKd4hOfUagrbv6OI8jL6_mTYF7cd5Fr1YQ6WJASytGlytGS6w6hbdjjpDA8nqzB44MybX__fpQrhODO8IZRyJKIwGWcHgkq4NqAe7UQdf1fsxxhzf_b-033E7Ugq6iGnbMsJvogX47UwXB1_kewruMOybMVwNh4zGh1Qr6Ap4kjjH0sYZ1T1iN4zzBOCkCbAvCrLWv00vayejemFPZ1V9vwipXufOK3h6han9S9" alt="Malgudi Days by R.K. Narayan" class="w-full h-full object-cover" data-stitch-original-src="86ca4239ca3769e9===../../images/book_malgudi_days.jpg">
+                </div>
+                <div class="flex flex-wrap items-center gap-gutter-xs">
+                  <span data-design-text-token="label-sm" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Relay Book</span>
+                  <span data-design-text-token="label-sm" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-surface-card border border-outline-variant text-on-surface-variant font-label text-label-sm tabular-nums">290m • Corner Bakery</span>
+                </div>
+                <header>
+                  <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Malgudi Days</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">R.K. Narayan</p>
+                </header>
+              </div>
+              <footer>
+                <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="openActionModal(&#39;reserve&#39;, &#39;Malgudi Days&#39;, &#39;Corner Bakery (290m)&#39;)" class="w-full inline-flex items-center justify-center min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg">Reserve Pickup</span>
+                </button>
+              </footer>
+            </article>
+
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Signature Showcase — "Follow a Book's Journey" -->
+      <section class="py-section-lg bg-surface-container border-b border-outline-variant overflow-hidden">
+        <div class="max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg lg:px-gutter-xl flex flex-col gap-gutter-xl">
+          <div class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
+            <div class="flex flex-col gap-gutter-sm max-w-2xl">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-primary">QR Book Passport • #RS-408</span>
+              <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance">
+                Follow a book&#39;s journey through the neighborhood.
+              </h2>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+                Every paperback carries a quiet passport inside its cover—see which neighbors read it and what they left behind in the margins.
+              </p>
+            </div>
+          </div>
+
+          <!-- Horizontal Dotted Journey Trail -->
+          <div class="reveal-on-scroll bg-surface-card rounded-lg border border-outline-variant p-gutter-lg sm:p-gutter-xl shadow-sm">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-gutter-lg relative">
+              <!-- Stop 1 -->
+              <div class="flex items-start md:flex-col gap-gutter-md relative">
+                <div class="w-[44px] h-[44px] rounded-full bg-primary text-on-primary inline-flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">apartment</span>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">STOP 1 • OCT 12</span>
+                  <h3 data-design-text-token="title-md" class="font-body text-title-md text-on-surface">Oakwood Lobby</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Shared by Mrs. Rao</p>
+                </div>
+              </div>
+
+              <!-- Stop 2 -->
+              <div class="flex items-start md:flex-col gap-gutter-md relative">
+                <div class="w-[44px] h-[44px] rounded-full bg-primary text-on-primary inline-flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">school</span>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">STOP 2 • NOV 04</span>
+                  <h3 data-design-text-token="title-md" class="font-body text-title-md text-on-surface">Campus Desk</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Borrowed by Aarav</p>
+                </div>
+              </div>
+
+              <!-- Stop 3 -->
+              <div class="flex items-start md:flex-col gap-gutter-md relative">
+                <div class="w-[44px] h-[44px] rounded-full bg-primary text-on-primary inline-flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bakery_dining</span>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">STOP 3 • NOV 28</span>
+                  <h3 data-design-text-token="title-md" class="font-body text-title-md text-on-surface">Corner Bakery</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Picked up by Elena</p>
+                </div>
+              </div>
+
+              <!-- Stop 4 -->
+              <div class="flex items-start md:flex-col gap-gutter-md relative">
+                <div class="w-[44px] h-[44px] rounded-full bg-secondary-container text-on-secondary-container border-2 border-secondary inline-flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">person_pin_circle</span>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-secondary-container">STOP 4 • TODAY</span>
+                  <h3 data-design-text-token="title-md" class="font-body text-title-md text-on-surface">You</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Waiting at Banyan Brew</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3 Tilted Tactile Digital Margin Note Cards -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+            <!-- COMPONENT: card-elevated -->
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="reveal-on-scroll bg-surface-card text-on-surface-card rounded-md border border-outline-variant p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-md md:-rotate-1 hover:rotate-0 transition-transform duration-state-change">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">Stop #1 • Oakwood Lobby</span>
+                  <span class="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">format_quote</span>
+                </div>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">
+                  &#34;Kept me company during Sunday morning chai on the balcony. Hope the next reader enjoys the dog-eared pages.&#34;
+                </p>
+              </div>
+              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">— Mrs. Rao, Resident</p>
+            </article>
+
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" style="transition-delay: 80ms;" class="reveal-on-scroll bg-surface-card text-on-surface-card rounded-md border border-outline-variant p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-md md:rotate-1 hover:rotate-0 transition-transform duration-state-change">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">Stop #2 • Campus Desk</span>
+                  <span class="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">format_quote</span>
+                </div>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">
+                  &#34;The notes on Chapter 6 saved my semester exam—passing it forward!&#34;
+                </p>
+              </div>
+              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">— Aarav, Stop #2</p>
+            </article>
+
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" style="transition-delay: 160ms;" class="reveal-on-scroll bg-surface-card text-on-surface-card rounded-md border border-outline-variant p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-md md:-rotate-1 hover:rotate-0 transition-transform duration-state-change">
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">Stop #3 • Corner Bakery</span>
+                  <span class="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">format_quote</span>
+                </div>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">
+                  &#34;Picked this up with a sourdough loaf. Left a small pencil underline on page 84 for whoever finds it next.&#34;
+                </p>
+              </div>
+              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">— Elena, Neighbor</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Nearby Drop-Spots & Always-Open Digital Fallback -->
+      <section id="drop-spots" class="py-section-lg max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg lg:px-gutter-xl">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+
+          <!-- Left Side: Stylized Neighborhood Map + 3 Live Open-Hour Cards -->
+          <div class="lg:col-span-7 flex flex-col gap-gutter-lg">
+            <div class="flex flex-col gap-gutter-sm">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-primary">Trusted Local Drop-Spots</span>
+              <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance">
+                Walkable shelves on your daily route.
+              </h2>
+            </div>
+
+            <!-- Clean Stylized Neighborhood Map -->
+            <div class="relative rounded-lg border border-outline-variant bg-surface-container p-gutter-lg overflow-hidden min-h-[260px] flex flex-col justify-between">
+              <svg viewBox="0 0 600 220" class="w-full h-44 text-outline" aria-label="Stylized Greenview Circle neighborhood map with 3 Drop-Spot pins" role="img">
+                <!-- Streets -->
+                <path d="M 20 60 L 580 60 M 20 150 L 580 150 M 140 15 L 140 205 M 320 15 L 320 205 M 480 15 L 480 205" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4" fill="none"></path>
+                <circle cx="320" cy="105" r="46" stroke="currentColor" stroke-width="2" fill="none"></circle>
+                <!-- Pin 1: Corner Bean Cafe -->
+                <g transform="translate(140,60)">
+                  <circle r="14" class="fill-primary"></circle>
+                  <circle r="5" class="fill-on-primary"></circle>
+                </g>
+                <!-- Pin 2: Oakwood Lobby -->
+                <g transform="translate(320,105)">
+                  <circle r="14" class="fill-primary"></circle>
+                  <circle r="5" class="fill-on-primary"></circle>
+                </g>
+                <!-- Pin 3: Campus Desk -->
+                <g transform="translate(480,150)">
+                  <circle r="14" class="fill-secondary"></circle>
+                  <circle r="5" class="fill-surface"></circle>
+                </g>
+              </svg>
+              <div class="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Greenview Circle Walking Radius • 5 min walk</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">3 Active Crates Nearby</span>
+              </div>
+            </div>
+
+            <!-- 3 Live Open-Hour Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
+              <a href="#nearby-books" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-surface-card text-on-surface-card rounded-md border border-outline-variant p-gutter-md shadow-sm hover:border-primary transition-colors duration-state-change flex flex-col justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Open till 10 PM</span>
+                  <h3 data-design-text-token="title-md" class="font-body text-title-md text-on-surface">Corner Bean Cafe</h3>
+                </div>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">19 books waiting • 180m</p>
+              </a>
+
+              <a href="#nearby-books" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-surface-card text-on-surface-card rounded-md border border-outline-variant p-gutter-md shadow-sm hover:border-primary transition-colors duration-state-change flex flex-col justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Open 24/7</span>
+                  <h3 data-design-text-token="title-md" class="font-body text-title-md text-on-surface">Oakwood Lobby</h3>
+                </div>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">14 books waiting • 120m</p>
+              </a>
+
+              <a href="#nearby-books" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-surface-card text-on-surface-card rounded-md border border-outline-variant p-gutter-md shadow-sm hover:border-primary transition-colors duration-state-change flex flex-col justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-secondary-container">Open till 8 PM</span>
+                  <h3 data-design-text-token="title-md" class="font-body text-title-md text-on-surface">Campus Desk</h3>
+                </div>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">27 books waiting • 340m</p>
+              </a>
+            </div>
+          </div>
+
+          <!-- Right Side: Always-Open Digital Fallback -->
+          <div id="digital-library" class="lg:col-span-5 bg-primary-container rounded-lg border border-outline-variant p-gutter-lg sm:p-gutter-xl flex flex-col gap-gutter-lg">
+            <div class="flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-primary">Always-Open Digital Fallback</span>
+              <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-on-primary-container">Copy Checked Out? Read Free Now</h2>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+                Instant open-access public domain editions and neighbor-written exam summaries—no waitlist required.
+              </p>
+            </div>
+
+            <div class="flex flex-col gap-gutter-md">
+              <div class="bg-surface-card rounded-md border border-outline-variant p-gutter-md flex items-center justify-between gap-gutter-md">
+                <div class="flex flex-col gap-gutter-xs">
+                  <h3 data-design-text-token="title-md" class="font-body text-title-md text-on-surface">Deep Work — Chapter Notes</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Community Study Summary • 12 min read</p>
+                </div>
+                <button type="button" onclick="openActionModal(&#39;digital&#39;, &#39;Deep Work — Chapter Notes&#39;, &#39;Instant Open-Access Summary&#39;)" class="inline-flex items-center justify-center min-h-[44px] px-gutter-md rounded-full bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change shrink-0">
+                  <span data-design-text-token="label-md" class="font-label text-label-md">Read Now</span>
+                </button>
+              </div>
+
+              <div class="bg-surface-card rounded-md border border-outline-variant p-gutter-md flex items-center justify-between gap-gutter-md">
+                <div class="flex flex-col gap-gutter-xs">
+                  <h3 data-design-text-token="title-md" class="font-body text-title-md text-on-surface">Meditations — Marcus Aurelius</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Public Domain EPUB • Instant Access</p>
+                </div>
+                <button type="button" onclick="openActionModal(&#39;digital&#39;, &#39;Meditations — Marcus Aurelius&#39;, &#39;Public Domain Full Edition&#39;)" class="inline-flex items-center justify-center min-h-[44px] px-gutter-md rounded-full bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change shrink-0">
+                  <span data-design-text-token="label-md" class="font-label text-label-md">Read Now</span>
+                </button>
+              </div>
+
+              <div class="bg-surface-card rounded-md border border-outline-variant p-gutter-md flex items-center justify-between gap-gutter-md">
+                <div class="flex flex-col gap-gutter-xs">
+                  <h3 data-design-text-token="title-md" class="font-body text-title-md text-on-surface">Data Structures Quick-Sheet</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-balance">Campus Desk Study Pack • PDF</p>
+                </div>
+                <button type="button" onclick="openActionModal(&#39;digital&#39;, &#39;Data Structures Quick-Sheet&#39;, &#39;Campus Desk Open Study Pack&#39;)" class="inline-flex items-center justify-center min-h-[44px] px-gutter-md rounded-full bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change shrink-0">
+                  <span data-design-text-token="label-md" class="font-label text-label-md">Read Now</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 7. Minimalist Footer -->
+    <footer class="bg-surface-card border-t border-outline-variant">
+      <div class="max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg lg:px-gutter-xl py-section-sm flex flex-col gap-gutter-xl">
+        <!-- Community Impact Metrics Strip -->
+        <div class="bg-surface-container rounded-md border border-outline-variant px-gutter-lg py-gutter-md flex flex-wrap items-center justify-center sm:justify-between gap-gutter-md text-center sm:text-left">
+          <p data-design-text-token="title-md" class="font-body text-title-md text-on-surface tabular-nums">
+            1,248 books in relay <span class="text-on-surface-variant px-gutter-xs">•</span> 14 local Drop-Spots <span class="text-on-surface-variant px-gutter-xs">•</span> ₹0 late fees
+          </p>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-primary">Greenview Circle Public Exchange</span>
+        </div>
+
+        <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-gutter-lg">
+          <div class="flex flex-col gap-gutter-sm">
+            <div class="inline-flex items-center gap-gutter-sm">
+              <span class="w-[32px] h-[32px] rounded-full bg-primary text-on-primary inline-flex items-center justify-center">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu_book</span>
+              </span>
+              <span data-design-text-token="title-lg" class="font-headline text-title-lg text-on-surface">RelayShelf</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-gutter-lg">
+              <a href="#nearby-books" class="min-h-[44px] inline-flex items-center font-label text-label-md text-on-surface-variant hover:text-primary">Nearby Books</a>
+              <a href="#drop-spots" class="min-h-[44px] inline-flex items-center font-label text-label-md text-on-surface-variant hover:text-primary">Drop-Spots</a>
+              <a href="#digital-library" class="min-h-[44px] inline-flex items-center font-label text-label-md text-on-surface-variant hover:text-primary">Digital Library</a>
+              <a href="#how-it-works" class="min-h-[44px] inline-flex items-center font-label text-label-md text-on-surface-variant hover:text-primary">How It Works</a>
+            </div>
+          </div>
+
+          <!-- Compact Scannable QR Card -->
+          <div class="bg-surface rounded-md border border-outline-variant p-gutter-md flex items-center gap-gutter-md">
+            <div class="w-[56px] h-[56px] rounded bg-surface-card border border-outline-variant inline-flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[36px] text-on-surface" aria-hidden="true">qr_code_2</span>
+            </div>
+            <div class="flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Open on your phone — no app install needed</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Scan at any Greenview Drop-Spot crate</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- Interactive Action Modal (Snap & Share / Reserve / Digital Reader) -->
+  <div id="action-modal" class="hidden fixed inset-0 z-50 bg-scrim/60 backdrop-blur-sm flex items-center justify-center p-gutter-md" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="bg-surface-card rounded-lg border border-outline-variant max-w-md w-full p-gutter-lg shadow-xl flex flex-col gap-gutter-md">
+      <div class="flex items-start justify-between gap-gutter-md">
+        <div class="flex flex-col gap-gutter-xs">
+          <span id="modal-eyebrow" class="font-label text-label-sm text-primary">RelayShelf Action</span>
+          <h3 id="modal-title" class="font-headline text-title-lg text-on-surface">Ready in under 60 seconds</h3>
+        </div>
+        <button type="button" aria-label="Close modal" onclick="closeActionModal()" class="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <p id="modal-body" class="font-body text-body-md text-on-surface-variant">
+        Point your camera at up to 5 book spines to list them at your nearest Drop-Spot.
+      </p>
+      <div class="flex items-center justify-end gap-gutter-sm pt-gutter-sm">
+        <button type="button" onclick="closeActionModal()" class="inline-flex items-center justify-center min-h-[44px] px-gutter-lg rounded-full bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Subtle Hero Parallax
+    (function () {
+      const layer = document.getElementById('hero-parallax-layer');
+      const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!layer || prefersReduced) return;
+
+      let ticking = false;
+      window.addEventListener('scroll', function () {
+        if (!ticking) {
+          window.requestAnimationFrame(function () {
+            const y = window.scrollY;
+            if (y < window.innerHeight * 1.2) {
+              layer.style.transform = 'translate3d(0, ' + (y * 0.18).toFixed(1) + 'px, 0) scale(1.06)';
+            }
+            ticking = false;
+          });
+          ticking = true;
+        }
+      }, { passive: true });
+    })();
+
+    // Scroll Reveal Observer
+    (function () {
+      const items = document.querySelectorAll('.reveal-on-scroll');
+      if (!('IntersectionObserver' in window)) {
+        items.forEach(function (el) { el.classList.add('is-visible'); });
+        return;
+      }
+      const observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12 });
+      items.forEach(function (el) { observer.observe(el); });
+    })();
+
+    // Filter Neighborhood Books
+    function filterBooks(tag, btnEl) {
+      const pills = document.querySelectorAll('.filter-pill');
+      pills.forEach(function (pill) {
+        const active = pill === btnEl;
+        pill.setAttribute('aria-pressed', active ? 'true' : 'false');
+        pill.className = active
+          ? 'filter-pill inline-flex items-center justify-center min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-primary text-on-primary transition-colors duration-state-change ease-state-change shrink-0'
+          : 'filter-pill inline-flex items-center justify-center min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-surface text-on-surface border border-outline-variant hover:bg-surface-container transition-colors duration-state-change ease-state-change shrink-0';
+      });
+
+      const cards = document.querySelectorAll('.book-card');
+      let visibleCount = 0;
+      cards.forEach(function (card) {
+        const tags = card.getAttribute('data-tags') || '';
+        const show = tag === 'all' || tags.indexOf(tag) !== -1;
+        card.classList.toggle('hidden', !show);
+        if (show) {
+          visibleCount += 1;
+          card.classList.add('is-visible');
+        }
+      });
+      const countEl = document.getElementById('catalog-count');
+      if (countEl) {
+        countEl.textContent = 'Showing ' + visibleCount + (visibleCount === 1 ? ' book' : ' books');
+      }
+    }
+
+    // Hero Search Handler
+    function handleHeroSearch(e) {
+      e.preventDefault();
+      const input = document.getElementById('hero-search-input');
+      const query = (input ? input.value : '').trim().toLowerCase();
+      const cards = document.querySelectorAll('.book-card');
+      let visibleCount = 0;
+      cards.forEach(function (card) {
+        const haystack = (card.getAttribute('data-search') || '').toLowerCase();
+        const show = !query || haystack.indexOf(query) !== -1;
+        card.classList.toggle('hidden', !show);
+        if (show) {
+          visibleCount += 1;
+          card.classList.add('is-visible');
+        }
+      });
+      const countEl = document.getElementById('catalog-count');
+      if (countEl) {
+        countEl.textContent = query
+          ? 'Showing ' + visibleCount + ' results for "' + input.value.trim() + '"'
+          : 'Showing ' + visibleCount + ' featured books';
+      }
+      document.getElementById('nearby-books').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    // Modal Helper
+    function openActionModal(mode, title, detail) {
+      const modal = document.getElementById('action-modal');
+      const eyebrow = document.getElementById('modal-eyebrow');
+      const modalTitle = document.getElementById('modal-title');
+      const modalBody = document.getElementById('modal-body');
+
+      if (mode === 'share') {
+        eyebrow.textContent = '10s AI Shelf Scan';
+        modalTitle.textContent = 'Snap & Share a Book';
+        modalBody.textContent = 'Point your phone camera at up to 5 book spines. RelayShelf identifies each edition and lets you drop them at Corner Bean Cafe, Oakwood Lobby, or Campus Desk.';
+      } else if (mode === 'reserve') {
+        eyebrow.textContent = '24-Hour Shelf Hold';
+        modalTitle.textContent = 'Reserved: ' + title;
+        modalBody.textContent = 'Your copy is held at ' + detail + '. Scan the QR Book Passport on the wooden crate when you pick it up—zero late fees.';
+      } else {
+        eyebrow.textContent = 'Instant Digital Backup';
+        modalTitle.textContent = title;
+        modalBody.textContent = 'Opened ' + detail + '. Read offline in your browser while the physical copy is out in the neighborhood relay.';
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function closeActionModal() {
+      document.getElementById('action-modal').classList.add('hidden');
+    }
+  </script>
+
+
+</body></html>
