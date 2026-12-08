@@ -6,7 +6,7 @@
 
 This contains everything you need to run your app locally.
 
-View your app in AI Studio: https://ai.studio/apps/84a6a532-96a1-45bc-83b7-dafea119d91c
+View your app : https://bookloop-six-swart.vercel.app/
 
 ## Run Locally
 
