@@ -1,12 +1,39 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import { Request, Response, NextFunction } from 'express';
 import { eq } from 'drizzle-orm';
 import { adminAuth } from '../lib/firebase-admin.ts';
 import { db } from '../db/index.ts';
 import { users } from '../db/schema.ts';
+import {
+  isMysqlConfigured,
+  mysqlFindUserByEmail,
+  mysqlFindUserByUid,
+  mysqlUpsertUser,
+} from '../db/mysql.ts';
 
-// Ephemeral fallback secret for HMAC session tokens if SESSION_SECRET is unset
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const SECRET_FILE = path.join(DATA_DIR, '.session_secret');
+
+function loadOrCreateSessionSecret(): string {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  try {
+    if (fs.existsSync(SECRET_FILE)) {
+      const existing = fs.readFileSync(SECRET_FILE, 'utf8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const created = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(SECRET_FILE, created, 'utf8');
+    return created;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
+}
+
+const SESSION_SECRET = loadOrCreateSessionSecret();
 const ADMIN_EMAIL = 'npmahadevappa@gmail.com';
 
 export interface AuthenticatedUser {
@@ -34,6 +61,32 @@ export interface MemoryUserRecord {
 const memoryUsersByUid = new Map<string, MemoryUserRecord>();
 const memoryUsersByEmail = new Map<string, MemoryUserRecord>();
 
+// Hydrate local persistent users store on startup
+try {
+  if (fs.existsSync(USERS_FILE)) {
+    const raw = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8')) as MemoryUserRecord[];
+    if (Array.isArray(raw)) {
+      for (const u of raw) {
+        if (u?.uid && u?.email) {
+          memoryUsersByUid.set(u.uid, u);
+          memoryUsersByEmail.set(u.email.trim().toLowerCase(), u);
+        }
+      }
+    }
+  }
+} catch {
+  // Ignore malformed local store
+}
+
+function flushUsersToFile() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(USERS_FILE, JSON.stringify(Array.from(memoryUsersByUid.values()), null, 2), 'utf8');
+  } catch {
+    // Non-fatal
+  }
+}
+
 export function getMemoryUserByUid(uid: string): MemoryUserRecord | undefined {
   return memoryUsersByUid.get(uid);
 }
@@ -47,7 +100,35 @@ export function upsertMemoryUser(user: MemoryUserRecord): MemoryUserRecord {
   const next = { ...user, email: normalizedEmail };
   memoryUsersByUid.set(next.uid, next);
   memoryUsersByEmail.set(normalizedEmail, next);
+  flushUsersToFile();
+  if (isMysqlConfigured()) {
+    mysqlUpsertUser(next).catch(() => {});
+  }
   return next;
+}
+
+export async function findFallbackUserByEmail(email: string): Promise<MemoryUserRecord | undefined> {
+  if (isMysqlConfigured()) {
+    try {
+      const fromMysql = await mysqlFindUserByEmail(email);
+      if (fromMysql) return fromMysql;
+    } catch {
+      // Fallback to local store
+    }
+  }
+  return getMemoryUserByEmail(email);
+}
+
+export async function findFallbackUserByUid(uid: string): Promise<MemoryUserRecord | undefined> {
+  if (isMysqlConfigured()) {
+    try {
+      const fromMysql = await mysqlFindUserByUid(uid);
+      if (fromMysql) return fromMysql;
+    } catch {
+      // Fallback to local store
+    }
+  }
+  return getMemoryUserByUid(uid);
 }
 
 export function mapMemoryUserToProfile(user: MemoryUserRecord) {
@@ -199,7 +280,7 @@ async function resolveTokenToUser(token: string): Promise<AuthenticatedUser | nu
     } catch {
       // Database offline: continue with memory store / verified HMAC payload
     }
-    const memUser = getMemoryUserByUid(verified.uid);
+    const memUser = await findFallbackUserByUid(verified.uid);
     if (memUser) {
       return {
         uid: memUser.uid,
@@ -224,7 +305,8 @@ async function resolveTokenToUser(token: string): Promise<AuthenticatedUser | nu
         role: dbUser.role,
       };
     } catch {
-      const existing = getMemoryUserByUid(decoded.uid) || getMemoryUserByEmail(email);
+      const existing =
+        (await findFallbackUserByUid(decoded.uid)) || (await findFallbackUserByEmail(email));
       const mem =
         existing ||
         upsertMemoryUser({

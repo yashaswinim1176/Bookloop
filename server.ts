@@ -32,6 +32,8 @@ import {
 import {
   AuthRequest,
   createSessionToken,
+  findFallbackUserByEmail,
+  findFallbackUserByUid,
   getMemoryUserByEmail,
   getMemoryUserByUid,
   hashPassword,
@@ -199,7 +201,7 @@ async function startServer() {
     const branch = cleanText(req.body?.branch, 30) || 'AIML';
     const semester = Math.min(8, Math.max(1, Number(req.body?.semester) || 2));
 
-    const existing = getMemoryUserByEmail(email);
+    const existing = await findFallbackUserByEmail(email);
     const userRecord =
       existing ||
       upsertMemoryUser({
@@ -288,7 +290,7 @@ async function startServer() {
 
       res.status(201).json({ user: mapDbUserToProfile(created), token, memberships: [] });
     } catch {
-      const existingMem = getMemoryUserByEmail(email);
+      const existingMem = await findFallbackUserByEmail(email);
       if (existingMem) {
         return res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
       }
@@ -347,7 +349,7 @@ async function startServer() {
       const memberships = await getMembershipsForUser(found.uid);
       res.json({ user: mapDbUserToProfile(found), token, memberships });
     } catch {
-      const foundMem = getMemoryUserByEmail(email);
+      const foundMem = await findFallbackUserByEmail(email);
       if (!foundMem || !foundMem.passwordHash || !verifyPassword(password, foundMem.passwordHash)) {
         return res.status(401).json({ error: 'Invalid email or password.' });
       }
@@ -447,7 +449,7 @@ async function startServer() {
 
       res.json({ user: mapDbUserToProfile(updated) });
     } catch {
-      const existing = getMemoryUserByUid(uid) || {
+      const existing = (await findFallbackUserByUid(uid)) || {
         uid,
         name: req.authUser!.name,
         email: req.authUser!.email,
