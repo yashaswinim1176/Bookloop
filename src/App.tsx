@@ -15,6 +15,26 @@ import {
 import { DROP_SPOTS, INITIAL_BOOKS } from './data/seedData';
 import { auth, clearGmailAccessToken } from './lib/firebase';
 import { apiFetch, getMemorySessionToken, setMemorySessionToken } from './lib/api';
+import {
+  deleteFirestoreBook,
+  ensureFirestoreUser,
+  fetchFirestoreBookById,
+  incrementFirestoreUserImpact,
+  markFirestoreNotificationRead,
+  saveFirestoreBook,
+  saveFirestoreDropSpot,
+  saveFirestoreNotification,
+  saveFirestoreRequest,
+  saveFirestoreUserMemberships,
+  saveFirestoreUserProfile,
+  saveFirestoreUserSavedBooks,
+  subscribeFirestoreBooks,
+  subscribeFirestoreDropSpots,
+  subscribeFirestoreNotifications,
+  subscribeFirestoreRequests,
+  subscribeFirestoreUser,
+  updateFirestoreRequest,
+} from './lib/firestoreStore';
 import { CatalogView } from './components/CatalogView';
 import { SnapToShelfView } from './components/SnapToShelfView';
 import { BookPassportView } from './components/BookPassportView';
@@ -43,9 +63,12 @@ function parseHashRoute(): AppRoute {
     return { view: 'dashboard', tab };
   }
   if (hash.startsWith('#passport/')) {
-    const bookId = hash.replace('#passport/', '').trim();
+    const bookId = decodeURIComponent(hash.replace('#passport/', '').trim());
     if (bookId) return { view: 'passport', bookId };
   }
+  const params = new URLSearchParams(window.location.search);
+  const qPassport = params.get('passport');
+  if (qPassport) return { view: 'passport', bookId: qPassport.trim() };
   return { view: 'catalog' };
 }
 
@@ -139,42 +162,142 @@ export default function App() {
     }
   }, []);
 
+  const [savedBookIds, setSavedBookIds] = useState<string[]>([]);
+
   useEffect(() => {
     loadPublicCatalog();
   }, [loadPublicCatalog]);
+
+  // Real-time Firebase Firestore subscriptions for books & drop-spots (works on localhost and Vercel)
+  useEffect(() => {
+    const unsubBooks = subscribeFirestoreBooks((fsBooks) => {
+      if (fsBooks.length === 0) return;
+      setBooks((prev) => {
+        const mergedMap = new Map<string, Book>();
+        INITIAL_BOOKS.forEach((b) => mergedMap.set(b.id, b));
+        prev.forEach((b) => mergedMap.set(b.id, b));
+        fsBooks.forEach((b) => {
+          const prevEntry = mergedMap.get(b.id);
+          mergedMap.set(b.id, { ...b, isSaved: prevEntry?.isSaved || savedBookIds.includes(b.id) });
+        });
+        return Array.from(mergedMap.values());
+      });
+    });
+
+    const unsubSpots = subscribeFirestoreDropSpots((fsSpots) => {
+      if (fsSpots.length === 0) return;
+      setDropSpots(() => {
+        const map = new Map<string, DropSpot>();
+        DROP_SPOTS.forEach((s) => map.set(s.id, s));
+        fsSpots.forEach((s) => map.set(s.id, s));
+        return Array.from(map.values());
+      });
+    });
+
+    return () => {
+      unsubBooks();
+      unsubSpots();
+    };
+  }, [savedBookIds]);
+
+  // Real-time Firestore subscriptions for signed-in user's profile, requests, and notifications
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    const uid = currentUser.id;
+
+    const unsubUser = subscribeFirestoreUser(uid, ({ profile, savedBookIds: nextSaved, memberships: nextMems }) => {
+      setSavedBookIds(nextSaved);
+      if (nextMems.length > 0) setMemberships(nextMems);
+      setCurrentUser((prev) =>
+        prev && prev.id === uid
+          ? {
+              ...prev,
+              ...profile,
+              id: uid,
+              impactScore: profile.impactScore || prev.impactScore,
+            }
+          : prev
+      );
+      setBooks((prev) => prev.map((b) => ({ ...b, isSaved: nextSaved.includes(b.id) })));
+    });
+
+    const unsubReqs = subscribeFirestoreRequests((allReqs) => {
+      const relevant = allReqs.filter((r) => r.requesterId === uid || r.ownerId === uid);
+      if (relevant.length > 0) {
+        setRequests((prev) => {
+          const map = new Map<string, BorrowOrExchangeRequest>();
+          prev.forEach((r) => map.set(r.id, r));
+          relevant.forEach((r) => map.set(r.id, r));
+          return Array.from(map.values()).sort((a, b) =>
+            (b.createdAt || '').localeCompare(a.createdAt || '')
+          );
+        });
+      }
+    });
+
+    const unsubNotifs = subscribeFirestoreNotifications(uid, (fsNotifs) => {
+      if (fsNotifs.length > 0) {
+        setNotifications((prev) => {
+          const map = new Map<string, NotificationItem>();
+          prev.forEach((n) => map.set(n.id, n));
+          fsNotifs.forEach((n) => map.set(n.id, n));
+          return Array.from(map.values()).sort((a, b) =>
+            (b.timestamp || '').localeCompare(a.timestamp || '')
+          );
+        });
+      }
+    });
+
+    return () => {
+      unsubUser();
+      unsubReqs();
+      unsubNotifs();
+    };
+  }, [currentUser?.id]);
+
+  // Cold QR scan lookup: if phone opens #passport/<bookId> directly, fetch from Firestore if not yet in state
+  useEffect(() => {
+    if (route.view !== 'passport') return;
+    const exists = books.some((b) => b.id === route.bookId);
+    if (exists) return;
+    fetchFirestoreBookById(route.bookId).then((found) => {
+      if (found) {
+        setBooks((prev) => (prev.some((b) => b.id === found.id) ? prev : [found, ...prev]));
+      }
+    });
+  }, [route, books]);
 
   // Listen to Firebase Auth state changes (Google Sign-In persistence)
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       if (fbUser) {
-        try {
-          const data = await apiFetch<{ user: UserProfile; memberships: LibraryMembership[] }>(
-            '/api/auth/firebase-sync',
-            { method: 'POST' }
-          );
-          setCurrentUser(data.user);
-          setMemberships(data.memberships || []);
-          loadUserWorkspace();
-        } catch (err) {
-          console.warn('Firebase session sync error, using client profile fallback:', err);
-          setCurrentUser({
-            id: fbUser.uid,
-            name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Google Reader',
-            email: fbUser.email || '',
-            avatarUrl: fbUser.photoURL || '',
-            college: 'VTU Engineering Hub',
-            university: 'VTU',
-            branch: 'AIML',
-            semester: 2,
-            role: 'reader',
-            impactScore: {
-              booksShared: 0,
-              booksRead: 0,
-              treesSaved: 0,
-              studyHours: 0,
-            },
-          });
-        }
+        const baseUser: UserProfile = {
+          id: fbUser.uid,
+          name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Google Reader',
+          email: fbUser.email || '',
+          avatarUrl: fbUser.photoURL || '',
+          college: 'VTU Engineering Hub',
+          university: 'VTU',
+          branch: 'AIML',
+          semester: 2,
+          role: 'reader',
+          impactScore: {
+            booksShared: 0,
+            booksRead: 0,
+            treesSaved: 0,
+            studyHours: 0,
+          },
+        };
+        const synced = await ensureFirestoreUser(baseUser);
+        setCurrentUser(synced);
+        // Optional Express sync when running locally
+        apiFetch<{ user: UserProfile; memberships: LibraryMembership[] }>('/api/auth/firebase-sync', {
+          method: 'POST',
+        })
+          .then((data) => {
+            if (data?.memberships) setMemberships(data.memberships);
+          })
+          .catch(() => {});
       } else if (!getMemorySessionToken()) {
         clearGmailAccessToken();
         setCurrentUser(null);
@@ -184,7 +307,7 @@ export default function App() {
       }
     });
     return () => unsubscribe();
-  }, [loadUserWorkspace]);
+  }, []);
 
   // Real-time WebSocket subscription (/ws) with automatic reconnect
   useEffect(() => {
@@ -373,28 +496,29 @@ export default function App() {
     semester: number;
     avatarUrl?: string;
   }) => {
-    try {
-      const data = await apiFetch<{ user: UserProfile }>('/api/auth/profile', {
-        method: 'PUT',
-        body: JSON.stringify(patch),
-      });
-      setCurrentUser(data.user);
-    } catch {
-      // Fallback when hosted statically (e.g. Vercel) without Express /api/auth/profile
-      setCurrentUser((prev) =>
-        prev
-          ? {
-              ...prev,
-              name: patch.name || prev.name,
-              college: patch.college || prev.college,
-              university: patch.university || prev.university,
-              branch: patch.branch || prev.branch,
-              semester: patch.semester || prev.semester,
-              ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl } : {}),
-            }
-          : prev
-      );
-    }
+    if (!currentUser) return;
+    const nextUser: UserProfile = {
+      ...currentUser,
+      name: patch.name || currentUser.name,
+      college: patch.college || currentUser.college,
+      university: patch.university || currentUser.university,
+      branch: patch.branch || currentUser.branch,
+      semester: patch.semester || currentUser.semester,
+      ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl } : {}),
+    };
+    setCurrentUser(nextUser);
+    await saveFirestoreUserProfile(currentUser.id, {
+      name: nextUser.name,
+      college: nextUser.college,
+      university: nextUser.university,
+      branch: nextUser.branch,
+      semester: nextUser.semester,
+      avatarUrl: nextUser.avatarUrl,
+    });
+    apiFetch('/api/auth/profile', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    }).catch(() => {});
     showToast('Profile saved!');
   };
 
@@ -422,187 +546,276 @@ export default function App() {
   // Atomic 24-hour shelf hold + launch live Zomato/Swiggy pickup tracker
   const handleReserveBook = async (book: Book) => {
     if (!requireSignedIn('Please sign in to place a 24-hour hold and track pickup live.')) return;
-    try {
-      const data = await apiFetch<{ book: Book; notification?: NotificationItem }>(
-        `/api/books/${book.id}/reserve`,
-        { method: 'POST' }
-      );
-      if (data.book) {
-        setBooks((prev) => prev.map((b) => (b.id === book.id ? { ...data.book, isSaved: b.isSaved } : b)));
-        setLiveTrackerState({ book: data.book, request: null });
-      }
-      if (data.notification) {
-        setNotifications((prev) =>
-          prev.some((n) => n.id === data.notification!.id) ? prev : [data.notification!, ...prev]
-        );
-      }
-    } catch (err: any) {
-      showToast(err?.message || 'Could not reserve this book.');
-    }
+    const nowIso = new Date().toISOString();
+    const nextStopNum = (book.journey?.length || 0) + 1;
+    const updatedBook: Book = {
+      ...book,
+      status: 'reserved',
+      journey: [
+        ...(book.journey || []).map((j) => ({ ...j, isCurrent: false })),
+        {
+          id: `stop-${Date.now()}-res`,
+          stopNumber: nextStopNum,
+          dateLabel: 'TODAY',
+          location: book.dropSpot,
+          readerName: currentUser!.name,
+          statusLabel: 'Held for Pickup (24h)',
+          note: `24-hour shelf hold placed by ${currentUser!.name}.`,
+          isCurrent: true,
+        },
+      ],
+    };
+
+    const reqItem: BorrowOrExchangeRequest = {
+      id: `req-${Date.now()}`,
+      bookId: book.id,
+      bookTitle: book.title,
+      bookAuthor: book.author,
+      bookCover: book.coverUrl,
+      type: book.listingType,
+      requesterId: currentUser!.id,
+      requesterName: currentUser!.name,
+      requesterEmail: currentUser!.email,
+      ownerId: book.ownerId,
+      ownerName: book.ownerName,
+      status: 'accepted',
+      pickupLocation: book.dropSpot,
+      note: '24-hour hold placed for pickup.',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    const notif: NotificationItem = {
+      id: `notif-${Date.now()}`,
+      userId: currentUser!.id,
+      title: `Reserved "${book.title}"`,
+      message: `Held for 24h at ${book.dropSpot}. Pick up anytime during opening hours.`,
+      type: 'accepted',
+      bookId: book.id,
+      requestId: reqItem.id,
+      read: false,
+      timestamp: nowIso,
+    };
+
+    setBooks((prev) => prev.map((b) => (b.id === book.id ? { ...updatedBook, isSaved: b.isSaved } : b)));
+    setRequests((prev) => [reqItem, ...prev]);
+    setNotifications((prev) => [notif, ...prev]);
+    setLiveTrackerState({ book: updatedBook, request: reqItem });
+
+    const nextScore = await incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
+      booksReadDelta: 1,
+    });
+    setCurrentUser((prev) => (prev ? { ...prev, impactScore: nextScore } : prev));
+
+    await Promise.all([
+      saveFirestoreBook(updatedBook),
+      saveFirestoreRequest(reqItem),
+      saveFirestoreNotification(notif),
+    ]);
+    apiFetch(`/api/books/${book.id}/reserve`, { method: 'POST' }).catch(() => {});
   };
 
-  // Mark any book as read in real time (Cloud SQL + WebSocket)
+  // Mark any book as read in real time (Firestore + optional Express)
   const handleMarkBookRead = async (book: Book) => {
     if (!requireSignedIn('Please sign in to log your completed books.')) return;
-    try {
-      const res = await apiFetch<{ user?: UserProfile; book?: Book }>(
-        `/api/books/${book.id}/mark-read`,
-        { method: 'POST' }
-      );
-      if (res.user) {
-        setCurrentUser(res.user);
-      }
-      if (res.book) {
-        setBooks((prev) =>
-          prev.map((b) => (b.id === book.id ? { ...res.book!, isSaved: b.isSaved } : b))
-        );
-      }
-      showToast(`Logged '${book.title}' as read! Live count updated.`);
-    } catch (err: any) {
-      showToast(err?.message || 'Could not mark book as read.');
-      throw err;
-    }
+    const nextScore = await incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
+      booksReadDelta: 1,
+    });
+    setCurrentUser((prev) => (prev ? { ...prev, impactScore: nextScore } : prev));
+    apiFetch(`/api/books/${book.id}/mark-read`, { method: 'POST' }).catch(() => {});
+    showToast(`Logged '${book.title}' as read! Live count updated.`);
   };
 
-  // Publish books via Snap-to-Shelf
+  // Publish books via Snap-to-Shelf (updates Firestore + user's booksShared count)
   const handlePublishBooks = async (published: Book[], dropSpot: string) => {
     if (!requireSignedIn('Please sign in to publish scanned books to BookLoop.')) return;
-    const createdList: Book[] = [];
-    for (const b of published) {
-      try {
-        const res = await apiFetch<{ book: Book }>('/api/books', {
-          method: 'POST',
-          body: JSON.stringify(b),
-        });
-        if (res.book) createdList.push(res.book);
-      } catch (err: any) {
-        showToast(err?.message || `Could not publish '${b.title}'.`);
-      }
+    const ownedBooks: Book[] = published.map((b) => ({
+      ...b,
+      ownerId: currentUser!.id,
+      ownerName: currentUser!.name,
+    }));
+
+    setBooks((prev) => {
+      const existingIds = new Set(prev.map((x) => x.id));
+      return [...ownedBooks.filter((x) => !existingIds.has(x.id)), ...prev];
+    });
+
+    const nextScore = await incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
+      booksSharedDelta: ownedBooks.length,
+    });
+    setCurrentUser((prev) => (prev ? { ...prev, impactScore: nextScore } : prev));
+
+    const notif: NotificationItem = {
+      id: `notif-pub-${Date.now()}`,
+      userId: currentUser!.id,
+      title: `Published ${ownedBooks.length} ${ownedBooks.length === 1 ? 'book' : 'books'}`,
+      message: `Listed at ${dropSpot}. Print or scan the QR Passport before dropping off.`,
+      type: 'general',
+      bookId: ownedBooks[0]?.id,
+      read: false,
+      timestamp: new Date().toISOString(),
+    };
+    setNotifications((prev) => [notif, ...prev]);
+
+    await Promise.all([
+      ...ownedBooks.map((b) => saveFirestoreBook(b)),
+      saveFirestoreNotification(notif),
+    ]);
+    for (const b of ownedBooks) {
+      apiFetch('/api/books', { method: 'POST', body: JSON.stringify(b) }).catch(() => {});
     }
-    if (createdList.length > 0) {
-      setBooks((prev) => {
-        const existingIds = new Set(prev.map((x) => x.id));
-        return [...createdList.filter((x) => !existingIds.has(x.id)), ...prev];
-      });
-      showToast(
-        `Published ${createdList.length} ${createdList.length === 1 ? 'book' : 'books'} at ${dropSpot}!`
-      );
-      loadUserWorkspace();
-    }
+
+    showToast(
+      `Published ${ownedBooks.length} ${ownedBooks.length === 1 ? 'book' : 'books'} at ${dropSpot}!`
+    );
   };
 
-  // Add or Edit book manually
+  // Add or Edit book manually (updates Firestore + user's booksShared count)
   const handleSaveBook = async (bookPayload: Book, isEdit: boolean) => {
     if (!requireSignedIn('Please sign in to list or edit books.')) return;
-    try {
-      if (isEdit) {
-        const res = await apiFetch<{ book: Book }>(`/api/books/${bookPayload.id}`, {
-          method: 'PUT',
-          body: JSON.stringify(bookPayload),
-        });
-        if (res.book) {
-          setBooks((prev) =>
-            prev.map((b) => (b.id === res.book.id ? { ...res.book, isSaved: b.isSaved } : b))
-          );
-        }
-        showToast(`Updated '${bookPayload.title}'.`);
-      } else {
-        const res = await apiFetch<{ book: Book }>('/api/books', {
-          method: 'POST',
-          body: JSON.stringify(bookPayload),
-        });
-        if (res.book) {
-          setBooks((prev) =>
-            prev.some((x) => x.id === res.book.id) ? prev : [res.book, ...prev]
-          );
-        }
-        showToast(`'${bookPayload.title}' is now live on BookLoop!`);
-      }
-      setShowAddBookModal(false);
-      setEditingBook(null);
-      loadUserWorkspace();
-    } catch (err: any) {
-      showToast(err?.message || 'Could not save book.');
+    const preparedBook: Book = isEdit
+      ? bookPayload
+      : {
+          ...bookPayload,
+          ownerId: currentUser!.id,
+          ownerName: currentUser!.name,
+        };
+
+    if (isEdit) {
+      setBooks((prev) =>
+        prev.map((b) => (b.id === preparedBook.id ? { ...preparedBook, isSaved: b.isSaved } : b))
+      );
+      showToast(`Updated '${preparedBook.title}'.`);
+    } else {
+      setBooks((prev) =>
+        prev.some((x) => x.id === preparedBook.id) ? prev : [preparedBook, ...prev]
+      );
+      const nextScore = await incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
+        booksSharedDelta: 1,
+      });
+      setCurrentUser((prev) => (prev ? { ...prev, impactScore: nextScore } : prev));
+      showToast(`'${preparedBook.title}' is now live on BookLoop!`);
     }
+
+    setShowAddBookModal(false);
+    setEditingBook(null);
+
+    await saveFirestoreBook(preparedBook);
+    apiFetch(isEdit ? `/api/books/${preparedBook.id}` : '/api/books', {
+      method: isEdit ? 'PUT' : 'POST',
+      body: JSON.stringify(preparedBook),
+    }).catch(() => {});
   };
 
   // Delete book listing
   const handleDeleteBook = async (bookId: string) => {
     if (!requireSignedIn('Please sign in to remove listings.')) return;
-    try {
-      await apiFetch(`/api/books/${bookId}`, { method: 'DELETE' });
-      setBooks((prev) => prev.filter((b) => b.id !== bookId));
-      showToast('Book listing removed.');
-    } catch (err: any) {
-      showToast(err?.message || 'Could not delete listing.');
-    }
+    setBooks((prev) => prev.filter((b) => b.id !== bookId));
+    await deleteFirestoreBook(bookId);
+    apiFetch(`/api/books/${bookId}`, { method: 'DELETE' }).catch(() => {});
+    showToast('Book listing removed.');
   };
 
   // Toggle saved / favorite book
   const handleToggleSaveBook = async (bookId: string) => {
     if (!requireSignedIn('Sign in to bookmark books and get availability alerts.')) return;
-    try {
-      const res = await apiFetch<{ saved: boolean }>(`/api/books/${bookId}/save`, {
-        method: 'POST',
-      });
-      setBooks((prev) =>
-        prev.map((b) => (b.id === bookId ? { ...b, isSaved: res.saved } : b))
-      );
-      showToast(res.saved ? 'Saved to your bookmarks.' : 'Removed from bookmarks.');
-    } catch (err: any) {
-      showToast(err?.message || 'Could not update saved books.');
-    }
+    const currentlySaved = savedBookIds.includes(bookId);
+    const nextSaved = currentlySaved
+      ? savedBookIds.filter((id) => id !== bookId)
+      : [...savedBookIds, bookId];
+
+    setSavedBookIds(nextSaved);
+    setBooks((prev) => prev.map((b) => (b.id === bookId ? { ...b, isSaved: !currentlySaved } : b)));
+    await saveFirestoreUserSavedBooks(currentUser!.id, nextSaved);
+    apiFetch(`/api/books/${bookId}/save`, { method: 'POST' }).catch(() => {});
+    showToast(!currentlySaved ? 'Saved to your bookmarks.' : 'Removed from bookmarks.');
   };
 
-  // QR Passport Checkout
+  // QR Passport Checkout (works when scanned on phone or desktop!)
   const handleCheckout = async (bookId: string): Promise<boolean> => {
     if (!requireSignedIn('Please sign in to check out a book via its QR Passport.')) return false;
-    try {
-      const res = await apiFetch<{ book: Book; user?: UserProfile }>(
-        `/api/books/${bookId}/checkout`,
+    const target = books.find((b) => b.id === bookId);
+    if (!target) return false;
+
+    const updatedBook: Book = {
+      ...target,
+      status: 'checked_out',
+      journey: [
+        ...(target.journey || []).map((j) => ({ ...j, isCurrent: false })),
         {
-          method: 'POST',
-        }
-      );
-      if (res.book) {
-        setBooks((prev) =>
-          prev.map((b) => (b.id === bookId ? { ...res.book, isSaved: b.isSaved } : b))
-        );
-        if (res.user) {
-          setCurrentUser(res.user);
-        }
-        loadUserWorkspace();
-        showToast(`Checked out '${res.book.title}'! Drop it at any crate when finished.`);
-        return true;
-      }
-      return false;
-    } catch (err: any) {
-      showToast(err?.message || 'Could not check out this book.');
-      return false;
-    }
+          id: `stop-${Date.now()}-chk`,
+          stopNumber: (target.journey?.length || 0) + 1,
+          dateLabel: 'TODAY',
+          location: target.dropSpot,
+          readerName: currentUser!.name,
+          statusLabel: 'Checked Out via QR',
+          note: `Checked out in person via QR Book Passport by ${currentUser!.name}.`,
+          isCurrent: true,
+        },
+      ],
+    };
+
+    setBooks((prev) =>
+      prev.map((b) => (b.id === bookId ? { ...updatedBook, isSaved: b.isSaved } : b))
+    );
+    const nextScore = await incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
+      booksReadDelta: 1,
+    });
+    setCurrentUser((prev) => (prev ? { ...prev, impactScore: nextScore } : prev));
+
+    await saveFirestoreBook(updatedBook);
+    apiFetch(`/api/books/${bookId}/checkout`, { method: 'POST' }).catch(() => {});
+    showToast(`Checked out '${updatedBook.title}'! Drop it at any crate when finished.`);
+    return true;
   };
 
   // Drop book at a crate
   const handleDropAtCrate = async (bookId: string, dropSpot: string): Promise<boolean> => {
     if (!requireSignedIn('Please sign in to register a crate drop-off.')) return false;
-    try {
-      const res = await apiFetch<{ book: Book }>(`/api/books/${bookId}/drop`, {
-        method: 'POST',
-        body: JSON.stringify({ dropSpot }),
-      });
-      if (res.book) {
-        setBooks((prev) =>
-          prev.map((b) => (b.id === bookId ? { ...res.book, isSaved: b.isSaved } : b))
-        );
-        loadUserWorkspace();
-        showToast(`Deposited at ${dropSpot}. Journey stop recorded!`);
-        return true;
-      }
-      return false;
-    } catch (err: any) {
-      showToast(err?.message || 'Could not register drop-off.');
-      return false;
-    }
+    const target = books.find((b) => b.id === bookId);
+    if (!target) return false;
+
+    const chosenSpot = dropSpots.find((s) => s.name === dropSpot);
+    const updatedBook: Book = {
+      ...target,
+      status: 'available',
+      dropSpot,
+      distanceMeters: chosenSpot?.distanceMeters ?? target.distanceMeters,
+      distanceTraveledKm: Number(((target.distanceTraveledKm || 0) + 1.4).toFixed(1)),
+      location: chosenSpot
+        ? {
+            name: chosenSpot.name,
+            address: chosenSpot.address,
+            lat: chosenSpot.lat,
+            lng: chosenSpot.lng,
+            dropSpotId: chosenSpot.id,
+          }
+        : { ...target.location, name: dropSpot },
+      journey: [
+        ...(target.journey || []).map((j) => ({ ...j, isCurrent: false })),
+        {
+          id: `stop-${Date.now()}-drop`,
+          stopNumber: (target.journey?.length || 0) + 1,
+          dateLabel: 'TODAY',
+          location: dropSpot,
+          readerName: currentUser!.name,
+          statusLabel: 'Waiting Here',
+          note: `Dropped off at ${dropSpot} by ${currentUser!.name}.`,
+          isCurrent: true,
+        },
+      ],
+    };
+
+    setBooks((prev) =>
+      prev.map((b) => (b.id === bookId ? { ...updatedBook, isSaved: b.isSaved } : b))
+    );
+    await saveFirestoreBook(updatedBook);
+    apiFetch(`/api/books/${bookId}/drop`, {
+      method: 'POST',
+      body: JSON.stringify({ dropSpot }),
+    }).catch(() => {});
+    showToast(`Deposited at ${dropSpot}. Journey stop recorded!`);
+    return true;
   };
 
   // Post digital margin note
@@ -614,20 +827,36 @@ export default function App() {
     if (!requireSignedIn('Sign in to leave a digital margin note inside this book passport.')) {
       return;
     }
-    try {
-      const res = await apiFetch<{ book: Book }>(`/api/books/${bookId}/margin-note`, {
-        method: 'POST',
-        body: JSON.stringify({ note: noteText, consentedPublic }),
-      });
-      if (res.book) {
-        setBooks((prev) =>
-          prev.map((b) => (b.id === bookId ? { ...res.book, isSaved: b.isSaved } : b))
-        );
-      }
-      showToast('Your margin note was stamped into this book’s QR Passport!');
-    } catch (err: any) {
-      showToast(err?.message || 'Could not save margin note.');
-    }
+    const target = books.find((b) => b.id === bookId);
+    if (!target) return;
+
+    const authorLabel = consentedPublic ? currentUser!.name.split(' ')[0] : 'Neighbor';
+    const updatedBook: Book = {
+      ...target,
+      journey: [
+        ...(target.journey || []).map((j) => ({ ...j, isCurrent: false })),
+        {
+          id: `stop-${Date.now()}-note`,
+          stopNumber: (target.journey?.length || 0) + 1,
+          dateLabel: 'TODAY',
+          location: target.dropSpot,
+          readerName: authorLabel,
+          statusLabel: 'Margin Note',
+          note: noteText,
+          isCurrent: true,
+        },
+      ],
+    };
+
+    setBooks((prev) =>
+      prev.map((b) => (b.id === bookId ? { ...updatedBook, isSaved: b.isSaved } : b))
+    );
+    await saveFirestoreBook(updatedBook);
+    apiFetch(`/api/books/${bookId}/margin-note`, {
+      method: 'POST',
+      body: JSON.stringify({ note: noteText, consentedPublic }),
+    }).catch(() => {});
+    showToast('Your margin note was stamped into this book’s QR Passport!');
   };
 
   // Open Borrow / Exchange / Donate modal
@@ -640,120 +869,216 @@ export default function App() {
     setBorrowOrExchangeTargetBook(book);
   };
 
-  // Submit Borrow / Exchange / Donation request -> opens live Zomato/Swiggy tracker immediately
+  // Submit Borrow / Exchange / Donation request -> saves to Firestore, updates profile stats, opens live tracker
   const handleSubmitBorrowOrExchangeRequest = async (payload: {
     bookId: string;
     offeredBookId?: string;
     preferredDate?: string;
     note?: string;
   }) => {
-    const res = await apiFetch<{ request: BorrowOrExchangeRequest; book?: Book }>(
-      '/api/requests',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    );
-    if (res.request) {
-      setRequests((prev) =>
-        prev.some((r) => r.id === res.request.id) ? prev : [res.request, ...prev]
-      );
-    }
     const targetBook =
-      res.book || books.find((b) => b.id === payload.bookId) || borrowOrExchangeTargetBook;
-    if (res.book) {
-      setBooks((prev) =>
-        prev.map((b) => (b.id === res.book!.id ? { ...res.book!, isSaved: b.isSaved } : b))
-      );
-    }
-    showToast(`Borrow request live! Tracking path to ${targetBook?.dropSpot || 'pickup spot'}...`);
-    if (targetBook) {
-      setLiveTrackerState({ book: targetBook, request: res.request });
-    }
+      books.find((b) => b.id === payload.bookId) || borrowOrExchangeTargetBook;
+    if (!targetBook || !currentUser) return;
+
+    const offeredBook = payload.offeredBookId
+      ? books.find((b) => b.id === payload.offeredBookId)
+      : undefined;
+
+    const nowIso = new Date().toISOString();
+    const newReq: BorrowOrExchangeRequest = {
+      id: `req-${Date.now()}`,
+      bookId: targetBook.id,
+      bookTitle: targetBook.title,
+      bookAuthor: targetBook.author,
+      bookCover: targetBook.coverUrl,
+      type: targetBook.listingType,
+      requesterId: currentUser.id,
+      requesterName: currentUser.name,
+      requesterEmail: currentUser.email,
+      ownerId: targetBook.ownerId,
+      ownerName: targetBook.ownerName,
+      status: targetBook.listingType === 'exchange' ? 'accepted' : 'pending',
+      offeredBookId: offeredBook?.id,
+      offeredBookTitle: offeredBook?.title,
+      offeredBookCover: offeredBook?.coverUrl,
+      pickupLocation: targetBook.dropSpot,
+      dueDate: payload.preferredDate,
+      note: payload.note,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    const nextStatus: Book['status'] =
+      targetBook.listingType === 'exchange'
+        ? 'exchanged'
+        : targetBook.listingType === 'donate'
+        ? 'donated'
+        : 'requested';
+
+    const updatedBook: Book = {
+      ...targetBook,
+      status: nextStatus,
+      journey: [
+        ...(targetBook.journey || []).map((j) => ({ ...j, isCurrent: false })),
+        {
+          id: `stop-${Date.now()}-req`,
+          stopNumber: (targetBook.journey?.length || 0) + 1,
+          dateLabel: 'TODAY',
+          location: targetBook.dropSpot,
+          readerName: currentUser.name,
+          statusLabel:
+            targetBook.listingType === 'exchange'
+              ? 'Exchanged'
+              : targetBook.listingType === 'donate'
+              ? 'Claimed Free'
+              : 'Borrow Requested',
+          note:
+            offeredBook
+              ? `Exchanged with "${offeredBook.title}" by ${currentUser.name}.`
+              : payload.note || `Requested by ${currentUser.name}.`,
+          isCurrent: true,
+        },
+      ],
+    };
+
+    const notif: NotificationItem = {
+      id: `notif-req-${Date.now()}`,
+      userId: currentUser.id,
+      title: `${targetBook.listingType === 'exchange' ? 'Exchanged' : 'Requested'} "${targetBook.title}"`,
+      message: `Ready for pickup at ${targetBook.dropSpot}.`,
+      type:
+        targetBook.listingType === 'exchange'
+          ? 'exchange'
+          : targetBook.listingType === 'donate'
+          ? 'donation'
+          : 'request',
+      bookId: targetBook.id,
+      requestId: newReq.id,
+      read: false,
+      timestamp: nowIso,
+    };
+
+    setRequests((prev) => [newReq, ...prev]);
+    setBooks((prev) =>
+      prev.map((b) => (b.id === updatedBook.id ? { ...updatedBook, isSaved: b.isSaved } : b))
+    );
+    setNotifications((prev) => [notif, ...prev]);
+
+    const nextScore = await incrementFirestoreUserImpact(currentUser.id, currentUser.impactScore, {
+      booksReadDelta: 1,
+      booksSharedDelta: targetBook.listingType === 'exchange' && offeredBook ? 1 : 0,
+    });
+    setCurrentUser((prev) => (prev ? { ...prev, impactScore: nextScore } : prev));
+
+    await Promise.all([
+      saveFirestoreRequest(newReq),
+      saveFirestoreBook(updatedBook),
+      saveFirestoreNotification(notif),
+    ]);
+    apiFetch('/api/requests', { method: 'POST', body: JSON.stringify(payload) }).catch(() => {});
+
+    showToast(
+      targetBook.listingType === 'exchange'
+        ? `Exchange confirmed! Drop "${offeredBook?.title || 'your book'}" & pick up at ${targetBook.dropSpot}.`
+        : `Borrow request live! Tracking path to ${targetBook.dropSpot}...`
+    );
+    setLiveTrackerState({ book: updatedBook, request: newReq });
   };
 
   // Accept request
   const handleAcceptRequest = async (requestId: string) => {
-    try {
-      const res = await apiFetch<{ request: BorrowOrExchangeRequest; book?: Book }>(
-        `/api/requests/${requestId}/respond`,
-        {
-          method: 'PUT',
-          body: JSON.stringify({ action: 'accept' }),
-        }
-      );
-      setRequests((prev) =>
-        prev.map((r) => (r.id === requestId ? { ...r, status: 'accepted' } : r))
-      );
-      if (res.book) {
+    const req = requests.find((r) => r.id === requestId);
+    setRequests((prev) =>
+      prev.map((r) => (r.id === requestId ? { ...r, status: 'accepted' } : r))
+    );
+    await updateFirestoreRequest(requestId, { status: 'accepted' });
+
+    if (req) {
+      const targetBook = books.find((b) => b.id === req.bookId);
+      if (targetBook) {
+        const updatedBook: Book = { ...targetBook, status: 'borrowed' };
         setBooks((prev) =>
-          prev.map((b) => (b.id === res.book!.id ? { ...res.book!, isSaved: b.isSaved } : b))
+          prev.map((b) => (b.id === updatedBook.id ? { ...updatedBook, isSaved: b.isSaved } : b))
         );
+        await saveFirestoreBook(updatedBook);
       }
-      showToast('Request approved! Confirmation sent to both parties.');
-    } catch (err: any) {
-      showToast(err?.message || 'Could not accept request.');
     }
+    apiFetch(`/api/requests/${requestId}/respond`, {
+      method: 'PUT',
+      body: JSON.stringify({ action: 'accept' }),
+    }).catch(() => {});
+    showToast('Request approved! Confirmation sent to both parties.');
   };
 
   // Reject request
   const handleRejectRequest = async (requestId: string) => {
-    try {
-      const res = await apiFetch<{ request: BorrowOrExchangeRequest; book?: Book }>(
-        `/api/requests/${requestId}/respond`,
-        {
-          method: 'PUT',
-          body: JSON.stringify({ action: 'reject' }),
-        }
-      );
-      setRequests((prev) =>
-        prev.map((r) => (r.id === requestId ? { ...r, status: 'rejected' } : r))
-      );
-      if (res.book) {
+    const req = requests.find((r) => r.id === requestId);
+    setRequests((prev) =>
+      prev.map((r) => (r.id === requestId ? { ...r, status: 'rejected' } : r))
+    );
+    await updateFirestoreRequest(requestId, { status: 'rejected' });
+
+    if (req) {
+      const targetBook = books.find((b) => b.id === req.bookId);
+      if (targetBook) {
+        const updatedBook: Book = { ...targetBook, status: 'available' };
         setBooks((prev) =>
-          prev.map((b) => (b.id === res.book!.id ? { ...res.book!, isSaved: b.isSaved } : b))
+          prev.map((b) => (b.id === updatedBook.id ? { ...updatedBook, isSaved: b.isSaved } : b))
         );
+        await saveFirestoreBook(updatedBook);
       }
-      showToast('Request declined.');
-    } catch (err: any) {
-      showToast(err?.message || 'Could not decline request.');
     }
+    apiFetch(`/api/requests/${requestId}/respond`, {
+      method: 'PUT',
+      body: JSON.stringify({ action: 'reject' }),
+    }).catch(() => {});
+    showToast('Request declined.');
   };
 
   // Mark borrowed book returned
   const handleMarkReturned = async (requestId: string) => {
-    try {
-      const res = await apiFetch<{ request: BorrowOrExchangeRequest; book?: Book }>(
-        `/api/requests/${requestId}/return`,
-        { method: 'PUT' }
-      );
-      setRequests((prev) =>
-        prev.map((r) => (r.id === requestId ? { ...r, status: 'returned' } : r))
-      );
-      if (res.book) {
+    const req = requests.find((r) => r.id === requestId);
+    setRequests((prev) =>
+      prev.map((r) => (r.id === requestId ? { ...r, status: 'returned' } : r))
+    );
+    await updateFirestoreRequest(requestId, { status: 'returned' });
+
+    if (req) {
+      const targetBook = books.find((b) => b.id === req.bookId);
+      if (targetBook) {
+        const updatedBook: Book = { ...targetBook, status: 'available' };
         setBooks((prev) =>
-          prev.map((b) => (b.id === res.book!.id ? { ...res.book!, isSaved: b.isSaved } : b))
+          prev.map((b) => (b.id === updatedBook.id ? { ...updatedBook, isSaved: b.isSaved } : b))
         );
+        await saveFirestoreBook(updatedBook);
       }
-      showToast('Book marked returned and back on the shelf!');
-    } catch (err: any) {
-      showToast(err?.message || 'Could not mark book returned.');
     }
+    apiFetch(`/api/requests/${requestId}/return`, { method: 'PUT' }).catch(() => {});
+    showToast('Book marked returned and back on the shelf!');
   };
 
   // Join Library Drop-Spot membership
   const handleJoinLibrary = async (dropSpotId: string) => {
     if (!requireSignedIn('Sign in to join a participating library or Drop-Spot.')) return;
-    try {
-      const res = await apiFetch<{ memberships: LibraryMembership[] }>(
-        `/api/drop-spots/${dropSpotId}/join`,
-        { method: 'POST' }
-      );
-      setMemberships(res.memberships || []);
-      showToast('Library membership activated!');
-    } catch (err: any) {
-      showToast(err?.message || 'Could not join library.');
+    if (memberships.some((m) => m.dropSpotId === dropSpotId)) {
+      showToast('You are already a member of this Drop-Spot.');
+      return;
     }
+    const spot = dropSpots.find((s) => s.id === dropSpotId);
+    const newMembership: LibraryMembership = {
+      id: Date.now(),
+      dropSpotId,
+      memberCode: `BL-LIB-${Math.floor(1000 + Math.random() * 9000)}`,
+      joinedAt: new Date().toISOString(),
+      spotName: spot?.name || dropSpotId,
+      spotAddress: spot?.address || 'India',
+      spotHours: spot?.hoursLabel || 'Open 9 AM – 8 PM',
+    };
+    const nextMemberships = [...memberships, newMembership];
+    setMemberships(nextMemberships);
+    await saveFirestoreUserMemberships(currentUser!.id, nextMemberships);
+    apiFetch(`/api/drop-spots/${dropSpotId}/join`, { method: 'POST' }).catch(() => {});
+    showToast('Library membership activated!');
   };
 
   // Admin: Register new Drop-Spot / Library
@@ -768,13 +1093,26 @@ export default function App() {
     contactEmail: string;
     acceptedDonations: boolean;
   }) => {
-    const res = await apiFetch<{ dropSpots: DropSpot[] }>('/api/drop-spots', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-    if (Array.isArray(res.dropSpots)) {
-      setDropSpots(res.dropSpots);
-    }
+    const newSpot: DropSpot = {
+      id: `spot-${Date.now()}`,
+      name: payload.name,
+      type: payload.type,
+      address: payload.address,
+      hoursLabel: payload.hoursLabel,
+      booksWaiting: 0,
+      distanceMeters: 250,
+      lat: payload.lat,
+      lng: payload.lng,
+      mapX: 250,
+      mapY: 150,
+      contactPhone: payload.contactPhone,
+      contactEmail: payload.contactEmail,
+      acceptedDonations: payload.acceptedDonations,
+      verified: true,
+    };
+    setDropSpots((prev) => [...prev, newSpot]);
+    await saveFirestoreDropSpot(newSpot);
+    apiFetch('/api/drop-spots', { method: 'POST', body: JSON.stringify(payload) }).catch(() => {});
     showToast(`Registered '${payload.name}' on BookLoop!`);
   };
 
@@ -782,11 +1120,14 @@ export default function App() {
     setNotifications((prev) =>
       prev.map((n) => (n.id === notifId ? { ...n, read: true } : n))
     );
+    await markFirestoreNotificationRead(notifId);
     apiFetch(`/api/notifications/${notifId}/read`, { method: 'PUT' }).catch(() => {});
   };
 
   const handleMarkAllNotificationsRead = async () => {
+    const unreadIds = notifications.filter((n) => !n.read).map((n) => n.id);
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    await Promise.all(unreadIds.map((id) => markFirestoreNotificationRead(id)));
     apiFetch('/api/notifications/read-all', { method: 'PUT' }).catch(() => {});
   };
 

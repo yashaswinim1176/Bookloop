@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth, googleAuthProvider, setGmailAccessToken } from '../lib/firebase';
+import { ensureFirestoreUser } from '../lib/firestoreStore';
 import { apiFetch, setMemorySessionToken } from '../lib/api';
 import { EngineeringBranch, LibraryMembership, UserProfile } from '../types';
 
@@ -96,36 +97,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       if (cred?.accessToken) {
         setGmailAccessToken(cred.accessToken);
       }
-      try {
-        const data = await apiFetch<{ user: UserProfile; memberships: LibraryMembership[] }>(
-          '/api/auth/firebase-sync',
-          { method: 'POST' }
-        );
-        onAuthenticated(data.user, data.memberships || []);
-      } catch {
-        // Fallback when backend PostgreSQL is not running locally
-        const fbUser = result.user;
-        onAuthenticated(
-          {
-            id: fbUser.uid,
-            name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Google Reader',
-            email: fbUser.email || '',
-            avatarUrl: fbUser.photoURL || '',
-            college: 'VTU Engineering Hub',
-            university: 'VTU',
-            branch: 'AIML',
-            semester: 2,
-            role: 'reader',
-            impactScore: {
-              booksShared: 0,
-              booksRead: 0,
-              treesSaved: 0,
-              studyHours: 0,
-            },
-          },
-          []
-        );
-      }
+      const fbUser = result.user;
+      const baseUser: UserProfile = {
+        id: fbUser.uid,
+        name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Google Reader',
+        email: fbUser.email || '',
+        avatarUrl: fbUser.photoURL || '',
+        college: 'VTU Engineering Hub',
+        university: 'VTU',
+        branch: 'AIML',
+        semester: 2,
+        role: 'reader',
+        impactScore: {
+          booksShared: 0,
+          booksRead: 0,
+          treesSaved: 0,
+          studyHours: 0,
+        },
+      };
+      const syncedUser = await ensureFirestoreUser(baseUser);
+      // Optional local Express sync (non-blocking if hosted statically on Vercel)
+      apiFetch('/api/auth/firebase-sync', { method: 'POST' }).catch(() => {});
+      onAuthenticated(syncedUser, []);
       onClose();
     } catch (err: any) {
       const code = err?.code || '';
