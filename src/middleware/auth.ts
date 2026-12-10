@@ -16,6 +16,60 @@ export interface AuthenticatedUser {
   role: string;
 }
 
+export interface MemoryUserRecord {
+  uid: string;
+  name: string;
+  email: string;
+  passwordHash?: string;
+  avatarUrl: string;
+  college: string;
+  university: string;
+  branch: string;
+  semester: number;
+  role: string;
+  booksShared: number;
+  booksRead: number;
+}
+
+const memoryUsersByUid = new Map<string, MemoryUserRecord>();
+const memoryUsersByEmail = new Map<string, MemoryUserRecord>();
+
+export function getMemoryUserByUid(uid: string): MemoryUserRecord | undefined {
+  return memoryUsersByUid.get(uid);
+}
+
+export function getMemoryUserByEmail(email: string): MemoryUserRecord | undefined {
+  return memoryUsersByEmail.get(email.trim().toLowerCase());
+}
+
+export function upsertMemoryUser(user: MemoryUserRecord): MemoryUserRecord {
+  const normalizedEmail = user.email.trim().toLowerCase();
+  const next = { ...user, email: normalizedEmail };
+  memoryUsersByUid.set(next.uid, next);
+  memoryUsersByEmail.set(normalizedEmail, next);
+  return next;
+}
+
+export function mapMemoryUserToProfile(user: MemoryUserRecord) {
+  return {
+    id: user.uid,
+    name: user.name,
+    email: user.email,
+    avatarUrl: user.avatarUrl || '',
+    college: user.college || 'VTU Engineering Hub',
+    university: user.university || 'VTU',
+    branch: (user.branch || 'AIML') as any,
+    semester: user.semester || 2,
+    role: (user.role || 'reader') as any,
+    impactScore: {
+      booksShared: user.booksShared || 0,
+      booksRead: user.booksRead || 0,
+      treesSaved: Number(((user.booksShared || 0) * 0.25).toFixed(1)),
+      studyHours: (user.booksRead || 0) * 6,
+    },
+  };
+}
+
 export interface AuthRequest extends Request {
   authUser?: AuthenticatedUser;
 }
@@ -134,7 +188,35 @@ async function resolveTokenToUser(token: string): Promise<AuthenticatedUser | nu
     if (!verified) return null;
     try {
       const [dbUser] = await db.select().from(users).where(eq(users.uid, verified.uid)).limit(1);
-      if (!dbUser) return null;
+      if (dbUser) {
+        return {
+          uid: dbUser.uid,
+          email: dbUser.email,
+          name: dbUser.name,
+          role: dbUser.role,
+        };
+      }
+    } catch {
+      // Database offline: continue with memory store / verified HMAC payload
+    }
+    const memUser = getMemoryUserByUid(verified.uid);
+    if (memUser) {
+      return {
+        uid: memUser.uid,
+        email: memUser.email,
+        name: memUser.name,
+        role: memUser.role,
+      };
+    }
+    return verified;
+  }
+
+  // 2. Check Firebase ID token
+  try {
+    const decoded = await adminAuth.verifyIdToken(token);
+    const email = decoded.email || `${decoded.uid}@bookloop.local`;
+    try {
+      const dbUser = await getOrCreateFirebaseUser(decoded.uid, email, decoded.name, decoded.picture);
       return {
         uid: dbUser.uid,
         email: dbUser.email,
@@ -142,21 +224,29 @@ async function resolveTokenToUser(token: string): Promise<AuthenticatedUser | nu
         role: dbUser.role,
       };
     } catch {
-      return null;
+      const existing = getMemoryUserByUid(decoded.uid) || getMemoryUserByEmail(email);
+      const mem =
+        existing ||
+        upsertMemoryUser({
+          uid: decoded.uid,
+          email,
+          name: decoded.name || email.split('@')[0] || 'Reader',
+          avatarUrl: decoded.picture || '',
+          college: 'VTU Engineering Hub',
+          university: 'VTU',
+          branch: 'AIML',
+          semester: 2,
+          role: email.toLowerCase() === ADMIN_EMAIL ? 'platform_admin' : 'reader',
+          booksShared: 0,
+          booksRead: 0,
+        });
+      return {
+        uid: mem.uid,
+        email: mem.email,
+        name: mem.name,
+        role: mem.role,
+      };
     }
-  }
-
-  // 2. Check Firebase ID token
-  try {
-    const decoded = await adminAuth.verifyIdToken(token);
-    const email = decoded.email || `${decoded.uid}@bookloop.local`;
-    const dbUser = await getOrCreateFirebaseUser(decoded.uid, email, decoded.name, decoded.picture);
-    return {
-      uid: dbUser.uid,
-      email: dbUser.email,
-      name: dbUser.name,
-      role: dbUser.role,
-    };
   } catch {
     return null;
   }

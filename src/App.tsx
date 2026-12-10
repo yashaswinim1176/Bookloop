@@ -156,7 +156,24 @@ export default function App() {
           setMemberships(data.memberships || []);
           loadUserWorkspace();
         } catch (err) {
-          console.warn('Firebase session sync error:', err);
+          console.warn('Firebase session sync error, using client profile fallback:', err);
+          setCurrentUser({
+            id: fbUser.uid,
+            name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Google Reader',
+            email: fbUser.email || '',
+            avatarUrl: fbUser.photoURL || '',
+            college: 'VTU Engineering Hub',
+            university: 'VTU',
+            branch: 'AIML',
+            semester: 2,
+            role: 'reader',
+            impactScore: {
+              booksShared: 0,
+              booksRead: 0,
+              treesSaved: 0,
+              studyHours: 0,
+            },
+          });
         }
       } else if (!getMemorySessionToken()) {
         clearGmailAccessToken();
@@ -272,6 +289,36 @@ export default function App() {
     const handleQuotaExceeded = () => setMapsQuotaExceeded(true);
     window.addEventListener('gmp-quota-exceeded', handleQuotaExceeded);
     return () => window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+  }, []);
+
+  // Prompt for Location and Camera permissions whenever the website opens or reloads
+  useEffect(() => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setUserLocation({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+          });
+        },
+        () => {
+          // User declined or geolocation unavailable; manual city search remains available
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+
+    if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
+      navigator.mediaDevices
+        .getUserMedia({ video: { facingMode: 'environment' } })
+        .then((stream) => {
+          // Immediately release hardware until user opens Snap-to-Shelf live camera
+          stream.getTracks().forEach((track) => track.stop());
+        })
+        .catch(() => {
+          // Camera permission declined or no camera attached; photo upload remains available
+        });
+    }
   }, []);
 
   const navigate = (next: AppRoute) => {

@@ -11,6 +11,7 @@ import {
 import { Book, DropSpot } from '../types';
 import { DEFAULT_MAP_CENTER } from '../data/seedData';
 import { BookCover } from './BookCover';
+import { LeafletLiveMap } from './LeafletLiveMap';
 
 interface GoogleMapsDiscoveryViewProps {
   books: Book[];
@@ -54,6 +55,9 @@ const INDIA_CITIES: IndiaCityPreset[] = [
   { key: 'kochi', label: 'Kochi', state: 'Kerala', lat: 9.9658, lng: 76.2421 },
   { key: 'ahmedabad', label: 'Ahmedabad', state: 'Gujarat', lat: 23.0365, lng: 72.5611 },
   { key: 'mysuru', label: 'Mysuru', state: 'Karnataka', lat: 12.3016, lng: 76.6335 },
+  { key: 'srirangapatna', label: 'Srirangapatna', state: 'Karnataka', lat: 12.4181, lng: 76.6947 },
+  { key: 'mandya', label: 'Mandya', state: 'Karnataka', lat: 12.5218, lng: 76.8951 },
+  { key: 'maddur', label: 'Maddur', state: 'Karnataka', lat: 12.5847, lng: 77.0439 },
   { key: 'lucknow', label: 'Lucknow', state: 'Uttar Pradesh', lat: 26.8467, lng: 80.9462 },
 ];
 
@@ -272,7 +276,7 @@ const PlacesSearchInput: React.FC<{
       return;
     }
 
-    // 3. Use official Google Geocoding API (biased to India) for any pincode, village, town, or street
+    // 3. Use official Google Geocoding API (biased to India), or Nominatim fallback when no API key is configured
     if (geocodingLib) {
       setGeocodingBusy(true);
       try {
@@ -290,6 +294,26 @@ const PlacesSearchInput: React.FC<{
         }
       } catch {
         // Ignore geocode failure silently
+      } finally {
+        setGeocodingBusy(false);
+      }
+    } else {
+      setGeocodingBusy(true);
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?countrycodes=in&format=json&limit=1&q=${encodeURIComponent(q)}`
+        );
+        if (res.ok) {
+          const results = (await res.json()) as { lat: string; lon: string; display_name?: string }[];
+          if (results[0]) {
+            onSelectPlace(
+              { lat: parseFloat(results[0].lat), lng: parseFloat(results[0].lon) },
+              results[0].display_name || q
+            );
+          }
+        }
+      } catch {
+        // Ignore Nominatim failure silently
       } finally {
         setGeocodingBusy(false);
       }
@@ -354,7 +378,7 @@ const GoogleMapsDiscoveryInner: React.FC<GoogleMapsDiscoveryViewProps & { hasApi
   const [viewMode, setViewMode] = useState<'map' | 'list'>('map');
   const [filterType, setFilterType] = useState<MapFilterType>('all');
   // 0 represents "All India"
-  const [radiusKm, setRadiusKm] = useState<number>(5);
+  const [radiusKm, setRadiusKm] = useState<number>(10);
   const [selectedBookMarker, setSelectedBookMarker] = useState<Book | null>(null);
   const [selectedSpotMarker, setSelectedSpotMarker] = useState<DropSpot | null>(null);
   const [selectedGooglePlace, setSelectedGooglePlace] = useState<LiveGoogleLibrary | null>(null);
@@ -929,13 +953,26 @@ const GoogleMapsDiscoveryInner: React.FC<GoogleMapsDiscoveryViewProps & { hasApi
               )}
             </GoogleMap>
           ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center p-gutter-xl text-center bg-surface">
-              <span className="material-symbols-outlined text-[48px] text-primary mb-2">map</span>
-              <h3 className="font-headline text-title-lg text-on-surface">Interactive Google Map</h3>
-              <p className="font-body text-body-md text-on-surface-variant max-w-md mt-1">
-                Connect your Google Maps Platform API key in Secrets to activate live vector markers, Places autocomplete, and real-time discovery.
-              </p>
-            </div>
+            <LeafletLiveMap
+              centerLat={activeCenter.lat}
+              centerLng={activeCenter.lng}
+              radiusKm={radiusKm}
+              activeRegionLabel={activeRegionLabel}
+              visibleDropSpots={visibleDropSpots}
+              visibleBooks={visibleBooks}
+              visibleLiveLibraries={visibleLiveLibraries}
+              selectedBookMarker={selectedBookMarker}
+              selectedSpotMarker={selectedSpotMarker}
+              selectedGooglePlace={selectedGooglePlace}
+              onSelectBookMarker={setSelectedBookMarker}
+              onSelectSpotMarker={setSelectedSpotMarker}
+              onSelectGooglePlace={setSelectedGooglePlace}
+              onRequestBook={onRequestBook}
+              onLiveLibrariesLoaded={handleLiveLibrariesLoaded}
+              calculateDistance={calculateDistance}
+              formatDist={formatDist}
+              getDirectionsUrl={getDirectionsUrl}
+            />
           )}
 
           {/* Floating live summary chip */}

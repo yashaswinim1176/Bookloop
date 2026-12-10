@@ -4,7 +4,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { Book, DashboardTab, DigitalResource, DropSpot, UserProfile } from '../types';
-import { DESIGN_IMAGES, DIGITAL_RESOURCES, DROP_SPOTS } from '../data/seedData';
+import { DIGITAL_RESOURCES, DROP_SPOTS } from '../data/seedData';
 import { BookCover } from './BookCover';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -596,85 +596,55 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             </div>
 
             <div className="lg:col-span-7 flex flex-col gap-gutter-md">
-              <article className="gsap-scroll-card reveal-on-scroll bg-black/30 backdrop-blur-sm rounded-xl border border-white/15 p-3 flex flex-col sm:flex-row items-center gap-4 text-white">
-                <div className="w-full sm:w-40 h-28 rounded-lg overflow-hidden shrink-0">
-                  <img
-                    src={DESIGN_IMAGES.howScanShelf}
-                    alt="Smartphone camera scanning five book spines on a wooden home shelf"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
+              <article className="gsap-scroll-card reveal-on-scroll bg-black/30 backdrop-blur-sm rounded-xl border border-white/15 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-white">
+                <div>
+                  <span className="font-label text-label-sm text-emerald-300">Step 01 • AI Spine Recognition</span>
+                  <h3 className="font-title text-title-md text-white">5 spines cataloged in 10 seconds</h3>
                 </div>
-                <div className="flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full">
-                  <div>
-                    <span className="font-label text-label-sm text-emerald-300">Step 01 • AI Spine Recognition</span>
-                    <h3 className="font-title text-title-md text-white">5 spines cataloged in 10 seconds</h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onOpenSnap}
-                    className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs min-h-[38px] rounded-full bg-white/15 text-white border border-white/20 hover:bg-primary font-label text-label-md shrink-0 transition-colors whitespace-nowrap"
-                  >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                      auto_awesome
-                    </span>
-                    Auto-ISBN Match
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={onOpenSnap}
+                  className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs min-h-[38px] rounded-full bg-white/15 text-white border border-white/20 hover:bg-primary font-label text-label-md shrink-0 transition-colors whitespace-nowrap"
+                >
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    auto_awesome
+                  </span>
+                  Auto-ISBN Match
+                </button>
               </article>
 
-              <article className="gsap-scroll-card reveal-on-scroll bg-black/30 backdrop-blur-sm rounded-xl border border-white/15 p-3 flex flex-col sm:flex-row items-center gap-4 text-white">
-                <div className="w-full sm:w-40 h-28 rounded-lg overflow-hidden shrink-0">
-                  <img
-                    src={DESIGN_IMAGES.howDropCrate}
-                    alt="Hands placing a paperback into a wooden neighborhood cafe Drop-Spot crate with QR sticker"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
+              <article className="gsap-scroll-card reveal-on-scroll bg-black/30 backdrop-blur-sm rounded-xl border border-white/15 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-white">
+                <div>
+                  <span className="font-label text-label-sm text-emerald-300">Step 02 • Trusted Local Crates</span>
+                  <h3 className="font-title text-title-md text-white">Drop at Banyan Brew Cafe or Oakwood Lobby</h3>
                 </div>
-                <div className="flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full">
-                  <div>
-                    <span className="font-label text-label-sm text-emerald-300">Step 02 • Trusted Local Crates</span>
-                    <h3 className="font-title text-title-md text-white">Drop at Banyan Brew Cafe or Oakwood Lobby</h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onOpenMap}
-                    className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs min-h-[38px] rounded-full bg-white/15 text-white border border-white/20 hover:bg-primary font-label text-label-md shrink-0 transition-colors whitespace-nowrap"
-                  >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                      storefront
-                    </span>
-                    Zero Meetups
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={onOpenMap}
+                  className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs min-h-[38px] rounded-full bg-white/15 text-white border border-white/20 hover:bg-primary font-label text-label-md shrink-0 transition-colors whitespace-nowrap"
+                >
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    storefront
+                  </span>
+                  Zero Meetups
+                </button>
               </article>
 
-              <article className="gsap-scroll-card reveal-on-scroll bg-black/30 backdrop-blur-sm rounded-xl border border-white/15 p-3 flex flex-col sm:flex-row items-center gap-4 text-white">
-                <div className="w-full sm:w-40 h-28 rounded-lg overflow-hidden shrink-0">
-                  <img
-                    src={DESIGN_IMAGES.howMarginNote}
-                    alt="Open paperback on a wooden cafe table with a coffee cup and handwritten margin note"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
+              <article className="gsap-scroll-card reveal-on-scroll bg-black/30 backdrop-blur-sm rounded-xl border border-white/15 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-white">
+                <div>
+                  <span className="font-label text-label-sm text-emerald-300">Step 03 • QR Book Passport</span>
+                  <h3 className="font-title text-title-md text-white">Read &amp; leave a Digital Margin Note</h3>
                 </div>
-                <div className="flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full">
-                  <div>
-                    <span className="font-label text-label-sm text-emerald-300">Step 03 • QR Book Passport</span>
-                    <h3 className="font-title text-title-md text-white">Read &amp; leave a Digital Margin Note</h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onOpenPassport('rs-408')}
-                    className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs min-h-[38px] rounded-full bg-white/15 text-white border border-white/20 hover:bg-primary font-label text-label-md shrink-0 transition-colors whitespace-nowrap"
-                  >
-                    <span className="material-symbols-outlined text-[16px] text-emerald-300" aria-hidden="true">
-                      qr_code_2
-                    </span>
-                    Passport #BL-408
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenPassport('rs-408')}
+                  className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs min-h-[38px] rounded-full bg-white/15 text-white border border-white/20 hover:bg-primary font-label text-label-md shrink-0 transition-colors whitespace-nowrap"
+                >
+                  <span className="material-symbols-outlined text-[16px] text-emerald-300" aria-hidden="true">
+                    qr_code_2
+                  </span>
+                  Passport #BL-408
+                </button>
               </article>
             </div>
           </div>
