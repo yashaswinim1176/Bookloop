@@ -373,11 +373,28 @@ export default function App() {
     semester: number;
     avatarUrl?: string;
   }) => {
-    const data = await apiFetch<{ user: UserProfile }>('/api/auth/profile', {
-      method: 'PUT',
-      body: JSON.stringify(patch),
-    });
-    setCurrentUser(data.user);
+    try {
+      const data = await apiFetch<{ user: UserProfile }>('/api/auth/profile', {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+      });
+      setCurrentUser(data.user);
+    } catch {
+      // Fallback when hosted statically (e.g. Vercel) without Express /api/auth/profile
+      setCurrentUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              name: patch.name || prev.name,
+              college: patch.college || prev.college,
+              university: patch.university || prev.university,
+              branch: patch.branch || prev.branch,
+              semester: patch.semester || prev.semester,
+              ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl } : {}),
+            }
+          : prev
+      );
+    }
     showToast('Profile saved!');
   };
 
