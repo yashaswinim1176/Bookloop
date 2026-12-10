@@ -16,10 +16,12 @@ import { DROP_SPOTS, INITIAL_BOOKS } from './data/seedData';
 import { auth, clearGmailAccessToken } from './lib/firebase';
 import { apiFetch, getMemorySessionToken, setMemorySessionToken } from './lib/api';
 import {
+  computeNextImpactScore,
   deleteFirestoreBook,
   ensureFirestoreUser,
   fetchFirestoreBookById,
   incrementFirestoreUserImpact,
+  loadLocalUserCache,
   markFirestoreNotificationRead,
   saveFirestoreBook,
   saveFirestoreDropSpot,
@@ -288,8 +290,12 @@ export default function App() {
             studyHours: 0,
           },
         };
-        const synced = await ensureFirestoreUser(baseUser);
-        setCurrentUser(synced);
+        const cached = loadLocalUserCache(fbUser.uid);
+        const instantUser: UserProfile = cached
+          ? { ...baseUser, ...cached, id: fbUser.uid }
+          : baseUser;
+        setCurrentUser(instantUser);
+        void ensureFirestoreUser(baseUser).then((synced) => setCurrentUser(synced));
         // Optional Express sync when running locally
         apiFetch<{ user: UserProfile; memberships: LibraryMembership[] }>('/api/auth/firebase-sync', {
           method: 'POST',
@@ -507,7 +513,7 @@ export default function App() {
       ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl } : {}),
     };
     setCurrentUser(nextUser);
-    await saveFirestoreUserProfile(currentUser.id, {
+    void saveFirestoreUserProfile(currentUser.id, {
       name: nextUser.name,
       college: nextUser.college,
       university: nextUser.university,
@@ -602,26 +608,26 @@ export default function App() {
     setNotifications((prev) => [notif, ...prev]);
     setLiveTrackerState({ book: updatedBook, request: reqItem });
 
-    const nextScore = await incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
-      booksReadDelta: 1,
-    });
+    const nextScore = computeNextImpactScore(currentUser!.impactScore, { booksReadDelta: 1 });
     setCurrentUser((prev) => (prev ? { ...prev, impactScore: nextScore } : prev));
 
-    await Promise.all([
-      saveFirestoreBook(updatedBook),
-      saveFirestoreRequest(reqItem),
-      saveFirestoreNotification(notif),
-    ]);
+    void incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
+      booksReadDelta: 1,
+    });
+    void saveFirestoreBook(updatedBook);
+    void saveFirestoreRequest(reqItem);
+    void saveFirestoreNotification(notif);
     apiFetch(`/api/books/${book.id}/reserve`, { method: 'POST' }).catch(() => {});
   };
 
   // Mark any book as read in real time (Firestore + optional Express)
   const handleMarkBookRead = async (book: Book) => {
     if (!requireSignedIn('Please sign in to log your completed books.')) return;
-    const nextScore = await incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
+    const nextScore = computeNextImpactScore(currentUser!.impactScore, { booksReadDelta: 1 });
+    setCurrentUser((prev) => (prev ? { ...prev, impactScore: nextScore } : prev));
+    void incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
       booksReadDelta: 1,
     });
-    setCurrentUser((prev) => (prev ? { ...prev, impactScore: nextScore } : prev));
     apiFetch(`/api/books/${book.id}/mark-read`, { method: 'POST' }).catch(() => {});
     showToast(`Logged '${book.title}' as read! Live count updated.`);
   };
@@ -640,7 +646,7 @@ export default function App() {
       return [...ownedBooks.filter((x) => !existingIds.has(x.id)), ...prev];
     });
 
-    const nextScore = await incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
+    const nextScore = computeNextImpactScore(currentUser!.impactScore, {
       booksSharedDelta: ownedBooks.length,
     });
     setCurrentUser((prev) => (prev ? { ...prev, impactScore: nextScore } : prev));
@@ -657,10 +663,11 @@ export default function App() {
     };
     setNotifications((prev) => [notif, ...prev]);
 
-    await Promise.all([
-      ...ownedBooks.map((b) => saveFirestoreBook(b)),
-      saveFirestoreNotification(notif),
-    ]);
+    void incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
+      booksSharedDelta: ownedBooks.length,
+    });
+    ownedBooks.forEach((b) => void saveFirestoreBook(b));
+    void saveFirestoreNotification(notif);
     for (const b of ownedBooks) {
       apiFetch('/api/books', { method: 'POST', body: JSON.stringify(b) }).catch(() => {});
     }
@@ -690,17 +697,18 @@ export default function App() {
       setBooks((prev) =>
         prev.some((x) => x.id === preparedBook.id) ? prev : [preparedBook, ...prev]
       );
-      const nextScore = await incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
+      const nextScore = computeNextImpactScore(currentUser!.impactScore, { booksSharedDelta: 1 });
+      setCurrentUser((prev) => (prev ? { ...prev, impactScore: nextScore } : prev));
+      void incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
         booksSharedDelta: 1,
       });
-      setCurrentUser((prev) => (prev ? { ...prev, impactScore: nextScore } : prev));
       showToast(`'${preparedBook.title}' is now live on BookLoop!`);
     }
 
     setShowAddBookModal(false);
     setEditingBook(null);
 
-    await saveFirestoreBook(preparedBook);
+    void saveFirestoreBook(preparedBook);
     apiFetch(isEdit ? `/api/books/${preparedBook.id}` : '/api/books', {
       method: isEdit ? 'PUT' : 'POST',
       body: JSON.stringify(preparedBook),
@@ -711,7 +719,7 @@ export default function App() {
   const handleDeleteBook = async (bookId: string) => {
     if (!requireSignedIn('Please sign in to remove listings.')) return;
     setBooks((prev) => prev.filter((b) => b.id !== bookId));
-    await deleteFirestoreBook(bookId);
+    void deleteFirestoreBook(bookId);
     apiFetch(`/api/books/${bookId}`, { method: 'DELETE' }).catch(() => {});
     showToast('Book listing removed.');
   };
@@ -726,12 +734,12 @@ export default function App() {
 
     setSavedBookIds(nextSaved);
     setBooks((prev) => prev.map((b) => (b.id === bookId ? { ...b, isSaved: !currentlySaved } : b)));
-    await saveFirestoreUserSavedBooks(currentUser!.id, nextSaved);
+    void saveFirestoreUserSavedBooks(currentUser!.id, nextSaved);
     apiFetch(`/api/books/${bookId}/save`, { method: 'POST' }).catch(() => {});
     showToast(!currentlySaved ? 'Saved to your bookmarks.' : 'Removed from bookmarks.');
   };
 
-  // QR Passport Checkout (works when scanned on phone or desktop!)
+  // QR Passport Checkout (works instantly when scanned on phone or desktop!)
   const handleCheckout = async (bookId: string): Promise<boolean> => {
     if (!requireSignedIn('Please sign in to check out a book via its QR Passport.')) return false;
     const target = books.find((b) => b.id === bookId);
@@ -758,12 +766,13 @@ export default function App() {
     setBooks((prev) =>
       prev.map((b) => (b.id === bookId ? { ...updatedBook, isSaved: b.isSaved } : b))
     );
-    const nextScore = await incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
-      booksReadDelta: 1,
-    });
+    const nextScore = computeNextImpactScore(currentUser!.impactScore, { booksReadDelta: 1 });
     setCurrentUser((prev) => (prev ? { ...prev, impactScore: nextScore } : prev));
 
-    await saveFirestoreBook(updatedBook);
+    void incrementFirestoreUserImpact(currentUser!.id, currentUser!.impactScore, {
+      booksReadDelta: 1,
+    });
+    void saveFirestoreBook(updatedBook);
     apiFetch(`/api/books/${bookId}/checkout`, { method: 'POST' }).catch(() => {});
     showToast(`Checked out '${updatedBook.title}'! Drop it at any crate when finished.`);
     return true;
@@ -809,7 +818,7 @@ export default function App() {
     setBooks((prev) =>
       prev.map((b) => (b.id === bookId ? { ...updatedBook, isSaved: b.isSaved } : b))
     );
-    await saveFirestoreBook(updatedBook);
+    void saveFirestoreBook(updatedBook);
     apiFetch(`/api/books/${bookId}/drop`, {
       method: 'POST',
       body: JSON.stringify({ dropSpot }),
@@ -851,7 +860,7 @@ export default function App() {
     setBooks((prev) =>
       prev.map((b) => (b.id === bookId ? { ...updatedBook, isSaved: b.isSaved } : b))
     );
-    await saveFirestoreBook(updatedBook);
+    void saveFirestoreBook(updatedBook);
     apiFetch(`/api/books/${bookId}/margin-note`, {
       method: 'POST',
       body: JSON.stringify({ note: noteText, consentedPublic }),
@@ -869,7 +878,7 @@ export default function App() {
     setBorrowOrExchangeTargetBook(book);
   };
 
-  // Submit Borrow / Exchange / Donation request -> saves to Firestore, updates profile stats, opens live tracker
+  // Submit Borrow / Exchange / Donation request -> instant state + background Firestore sync
   const handleSubmitBorrowOrExchangeRequest = async (payload: {
     bookId: string;
     offeredBookId?: string;
@@ -964,17 +973,17 @@ export default function App() {
     );
     setNotifications((prev) => [notif, ...prev]);
 
-    const nextScore = await incrementFirestoreUserImpact(currentUser.id, currentUser.impactScore, {
+    const deltas = {
       booksReadDelta: 1,
       booksSharedDelta: targetBook.listingType === 'exchange' && offeredBook ? 1 : 0,
-    });
+    };
+    const nextScore = computeNextImpactScore(currentUser.impactScore, deltas);
     setCurrentUser((prev) => (prev ? { ...prev, impactScore: nextScore } : prev));
 
-    await Promise.all([
-      saveFirestoreRequest(newReq),
-      saveFirestoreBook(updatedBook),
-      saveFirestoreNotification(notif),
-    ]);
+    void incrementFirestoreUserImpact(currentUser.id, currentUser.impactScore, deltas);
+    void saveFirestoreRequest(newReq);
+    void saveFirestoreBook(updatedBook);
+    void saveFirestoreNotification(notif);
     apiFetch('/api/requests', { method: 'POST', body: JSON.stringify(payload) }).catch(() => {});
 
     showToast(
@@ -991,7 +1000,7 @@ export default function App() {
     setRequests((prev) =>
       prev.map((r) => (r.id === requestId ? { ...r, status: 'accepted' } : r))
     );
-    await updateFirestoreRequest(requestId, { status: 'accepted' });
+    void updateFirestoreRequest(requestId, { status: 'accepted' });
 
     if (req) {
       const targetBook = books.find((b) => b.id === req.bookId);
@@ -1000,7 +1009,7 @@ export default function App() {
         setBooks((prev) =>
           prev.map((b) => (b.id === updatedBook.id ? { ...updatedBook, isSaved: b.isSaved } : b))
         );
-        await saveFirestoreBook(updatedBook);
+        void saveFirestoreBook(updatedBook);
       }
     }
     apiFetch(`/api/requests/${requestId}/respond`, {
@@ -1016,7 +1025,7 @@ export default function App() {
     setRequests((prev) =>
       prev.map((r) => (r.id === requestId ? { ...r, status: 'rejected' } : r))
     );
-    await updateFirestoreRequest(requestId, { status: 'rejected' });
+    void updateFirestoreRequest(requestId, { status: 'rejected' });
 
     if (req) {
       const targetBook = books.find((b) => b.id === req.bookId);
@@ -1025,7 +1034,7 @@ export default function App() {
         setBooks((prev) =>
           prev.map((b) => (b.id === updatedBook.id ? { ...updatedBook, isSaved: b.isSaved } : b))
         );
-        await saveFirestoreBook(updatedBook);
+        void saveFirestoreBook(updatedBook);
       }
     }
     apiFetch(`/api/requests/${requestId}/respond`, {
@@ -1041,7 +1050,7 @@ export default function App() {
     setRequests((prev) =>
       prev.map((r) => (r.id === requestId ? { ...r, status: 'returned' } : r))
     );
-    await updateFirestoreRequest(requestId, { status: 'returned' });
+    void updateFirestoreRequest(requestId, { status: 'returned' });
 
     if (req) {
       const targetBook = books.find((b) => b.id === req.bookId);
@@ -1050,7 +1059,7 @@ export default function App() {
         setBooks((prev) =>
           prev.map((b) => (b.id === updatedBook.id ? { ...updatedBook, isSaved: b.isSaved } : b))
         );
-        await saveFirestoreBook(updatedBook);
+        void saveFirestoreBook(updatedBook);
       }
     }
     apiFetch(`/api/requests/${requestId}/return`, { method: 'PUT' }).catch(() => {});
@@ -1076,7 +1085,7 @@ export default function App() {
     };
     const nextMemberships = [...memberships, newMembership];
     setMemberships(nextMemberships);
-    await saveFirestoreUserMemberships(currentUser!.id, nextMemberships);
+    void saveFirestoreUserMemberships(currentUser!.id, nextMemberships);
     apiFetch(`/api/drop-spots/${dropSpotId}/join`, { method: 'POST' }).catch(() => {});
     showToast('Library membership activated!');
   };
@@ -1111,7 +1120,7 @@ export default function App() {
       verified: true,
     };
     setDropSpots((prev) => [...prev, newSpot]);
-    await saveFirestoreDropSpot(newSpot);
+    void saveFirestoreDropSpot(newSpot);
     apiFetch('/api/drop-spots', { method: 'POST', body: JSON.stringify(payload) }).catch(() => {});
     showToast(`Registered '${payload.name}' on BookLoop!`);
   };
@@ -1120,14 +1129,14 @@ export default function App() {
     setNotifications((prev) =>
       prev.map((n) => (n.id === notifId ? { ...n, read: true } : n))
     );
-    await markFirestoreNotificationRead(notifId);
+    void markFirestoreNotificationRead(notifId);
     apiFetch(`/api/notifications/${notifId}/read`, { method: 'PUT' }).catch(() => {});
   };
 
   const handleMarkAllNotificationsRead = async () => {
     const unreadIds = notifications.filter((n) => !n.read).map((n) => n.id);
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-    await Promise.all(unreadIds.map((id) => markFirestoreNotificationRead(id)));
+    unreadIds.forEach((id) => void markFirestoreNotificationRead(id));
     apiFetch('/api/notifications/read-all', { method: 'PUT' }).catch(() => {});
   };
 

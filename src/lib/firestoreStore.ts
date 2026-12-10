@@ -35,33 +35,90 @@ function stripUndefined<T>(value: T): T {
   return value;
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((resolve) => window.setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
+const LOCAL_PROFILE_PREFIX = 'bookloop_profile_';
+
+export function saveLocalUserCache(uid: string, data: Partial<UserProfile>): void {
+  try {
+    const key = `${LOCAL_PROFILE_PREFIX}${uid}`;
+    const prev = JSON.parse(window.localStorage.getItem(key) || '{}');
+    window.localStorage.setItem(key, JSON.stringify({ ...prev, ...data }));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadLocalUserCache(uid: string): Partial<UserProfile> | null {
+  try {
+    const raw = window.localStorage.getItem(`${LOCAL_PROFILE_PREFIX}${uid}`);
+    return raw ? (JSON.parse(raw) as Partial<UserProfile>) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function ensureFirestoreUser(user: UserProfile): Promise<UserProfile> {
+  const cached = loadLocalUserCache(user.id);
+  const localMerged: UserProfile = cached
+    ? {
+        ...user,
+        ...cached,
+        id: user.id,
+        impactScore: {
+          booksShared: cached.impactScore?.booksShared ?? user.impactScore.booksShared ?? 0,
+          booksRead: cached.impactScore?.booksRead ?? user.impactScore.booksRead ?? 0,
+          treesSaved: cached.impactScore?.treesSaved ?? user.impactScore.treesSaved ?? 0,
+          studyHours: cached.impactScore?.studyHours ?? user.impactScore.studyHours ?? 0,
+        },
+      }
+    : user;
+
   const userRef = doc(firestore, 'users', user.id);
   try {
-    const snap = await getDoc(userRef);
-    if (snap.exists()) {
+    const snap = await withTimeout(getDoc(userRef), 2000, null);
+    if (snap && snap.exists()) {
       const data = snap.data() as UserProfile & {
         savedBookIds?: string[];
         memberships?: LibraryMembership[];
       };
-      return {
-        ...user,
+      const merged: UserProfile = {
+        ...localMerged,
         ...data,
         id: user.id,
         impactScore: {
-          booksShared: data.impactScore?.booksShared ?? user.impactScore.booksShared ?? 0,
-          booksRead: data.impactScore?.booksRead ?? user.impactScore.booksRead ?? 0,
-          treesSaved: data.impactScore?.treesSaved ?? user.impactScore.treesSaved ?? 0,
-          studyHours: data.impactScore?.studyHours ?? user.impactScore.studyHours ?? 0,
+          booksShared: Math.max(
+            data.impactScore?.booksShared ?? 0,
+            localMerged.impactScore.booksShared ?? 0
+          ),
+          booksRead: Math.max(
+            data.impactScore?.booksRead ?? 0,
+            localMerged.impactScore.booksRead ?? 0
+          ),
+          treesSaved: Math.max(
+            data.impactScore?.treesSaved ?? 0,
+            localMerged.impactScore.treesSaved ?? 0
+          ),
+          studyHours: Math.max(
+            data.impactScore?.studyHours ?? 0,
+            localMerged.impactScore.studyHours ?? 0
+          ),
         },
       };
+      saveLocalUserCache(user.id, merged);
+      return merged;
     }
-    await setDoc(userRef, stripUndefined({ ...user, savedBookIds: [], memberships: [] }), {
+    void setDoc(userRef, stripUndefined({ ...localMerged, savedBookIds: [], memberships: [] }), {
       merge: true,
-    });
-    return user;
+    }).catch(() => {});
+    return localMerged;
   } catch {
-    return user;
+    return localMerged;
   }
 }
 
@@ -98,6 +155,7 @@ export async function saveFirestoreUserProfile(
   uid: string,
   patch: Partial<UserProfile>
 ): Promise<void> {
+  saveLocalUserCache(uid, patch);
   try {
     await setDoc(doc(firestore, 'users', uid), stripUndefined(patch), { merge: true });
   } catch {
@@ -105,19 +163,27 @@ export async function saveFirestoreUserProfile(
   }
 }
 
-export async function incrementFirestoreUserImpact(
-  uid: string,
+export function computeNextImpactScore(
   currentScore: UserProfile['impactScore'],
   deltas: { booksSharedDelta?: number; booksReadDelta?: number }
-): Promise<UserProfile['impactScore']> {
+): UserProfile['impactScore'] {
   const nextShared = (currentScore.booksShared || 0) + (deltas.booksSharedDelta || 0);
   const nextRead = (currentScore.booksRead || 0) + (deltas.booksReadDelta || 0);
-  const nextScore: UserProfile['impactScore'] = {
+  return {
     booksShared: nextShared,
     booksRead: nextRead,
     treesSaved: Number((nextShared * 0.25).toFixed(1)),
     studyHours: nextRead * 6,
   };
+}
+
+export async function incrementFirestoreUserImpact(
+  uid: string,
+  currentScore: UserProfile['impactScore'],
+  deltas: { booksSharedDelta?: number; booksReadDelta?: number }
+): Promise<UserProfile['impactScore']> {
+  const nextScore = computeNextImpactScore(currentScore, deltas);
+  saveLocalUserCache(uid, { impactScore: nextScore });
   try {
     await setDoc(
       doc(firestore, 'users', uid),
@@ -171,8 +237,8 @@ export async function deleteFirestoreBook(bookId: string): Promise<void> {
 
 export async function fetchFirestoreBookById(bookId: string): Promise<Book | null> {
   try {
-    const snap = await getDoc(doc(firestore, 'books', bookId));
-    if (!snap.exists()) return null;
+    const snap = await withTimeout(getDoc(doc(firestore, 'books', bookId)), 2500, null);
+    if (!snap || !snap.exists()) return null;
     return snap.data() as Book;
   } catch {
     return null;
