@@ -130,8 +130,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           `Firebase error (auth/unauthorized-domain): "${host}" must be added under Firebase Console → Authentication → Settings → Authorized domains. You can still sign in below with Email or a Local Reader Profile.`
         );
         setShowLocalFallback(true);
+      } else if (
+        code === 'auth/access-denied' ||
+        String(err?.message || '').toLowerCase().includes('access_denied') ||
+        String(err?.message || '').toLowerCase().includes('verification')
+      ) {
+        setError(
+          'Google OAuth is in Testing mode in Google Cloud Console (only approved test emails can use the popup until published to Production). You can sign in below with any Gmail using Email or Continue as Local Reader Profile.'
+        );
+        setShowLocalFallback(true);
       } else {
         setError(err?.message || 'Google Sign-In could not complete. Try email sign-in below.');
+        setShowLocalFallback(true);
       }
     } finally {
       setLoading(false);
@@ -284,7 +294,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {showLocalFallback && (
               <button
                 type="button"
-                onClick={() => signInLocally(name || 'Yashaswini', email || 'yashaswinim1176@gmail.com')}
+                onClick={() =>
+                  signInLocally(
+                    name || (email ? email.split('@')[0] : 'Reader'),
+                    email || 'reader@bookloop.local'
+                  )
+                }
                 className="self-start px-3 py-1.5 rounded-full bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover transition-colors"
               >
                 Continue as Local Reader Profile

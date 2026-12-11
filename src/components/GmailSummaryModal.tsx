@@ -4,7 +4,7 @@ import {
   auth,
   clearGmailAccessToken,
   getGmailAccessToken,
-  googleAuthProvider,
+  gmailAuthProvider,
   setGmailAccessToken,
 } from '../lib/firebase';
 import { apiFetch } from '../lib/api';
@@ -54,12 +54,45 @@ export const GmailSummaryModal: React.FC<GmailSummaryModalProps> = ({
       if (data?.user?.email) {
         setRecipientEmail((prev) => prev || data.user.email);
       }
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Could not load your real-time reading stats.');
+    } catch {
+      if (currentUser) {
+        const myAdded = books.filter((b) => b.ownerId === currentUser.id);
+        setSummary({
+          user: {
+            id: currentUser.id,
+            name: currentUser.name,
+            email: currentUser.email,
+            college: currentUser.college,
+            university: currentUser.university,
+            branch: currentUser.branch,
+            semester: currentUser.semester,
+          },
+          stats: {
+            booksAddedCount: Math.max(myAdded.length, currentUser.impactScore.booksShared || 0),
+            booksReadCount: currentUser.impactScore.booksRead || 0,
+            activeBorrowsCount: 0,
+            pendingRequestsCount: 0,
+            treesSaved: currentUser.impactScore.treesSaved || 0,
+            studyHours: currentUser.impactScore.studyHours || 0,
+          },
+          booksAdded: myAdded.map((b) => ({
+            id: b.id,
+            title: b.title,
+            author: b.author,
+            passportCode: b.passportCode,
+            dropSpot: b.dropSpot,
+            status: b.status,
+          })),
+          booksRead: [],
+          generatedAt: new Date().toISOString(),
+        });
+      } else {
+        setErrorMsg('Could not load your real-time reading stats.');
+      }
     } finally {
       setLoadingSummary(false);
     }
-  }, []);
+  }, [currentUser, books]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -77,7 +110,7 @@ export const GmailSummaryModal: React.FC<GmailSummaryModalProps> = ({
     setErrorMsg(null);
     setConnectingGoogle(true);
     try {
-      const result = await signInWithPopup(auth, googleAuthProvider);
+      const result = await signInWithPopup(auth, gmailAuthProvider);
       const cred = GoogleAuthProvider.credentialFromResult(result);
       const token = cred?.accessToken || null;
       if (!token) {
