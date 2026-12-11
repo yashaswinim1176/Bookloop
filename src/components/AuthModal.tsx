@@ -1,5 +1,11 @@
 import React, { useState } from 'react';
-import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  updateProfile,
+} from 'firebase/auth';
 import { auth, googleAuthProvider, setGmailAccessToken } from '../lib/firebase';
 import { ensureFirestoreUser } from '../lib/firestoreStore';
 import { apiFetch, setMemorySessionToken } from '../lib/api';
@@ -34,6 +40,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [showLocalFallback, setShowLocalFallback] = useState(false);
+  const [quickGmail, setQuickGmail] = useState('');
 
   if (!isOpen) return null;
 
@@ -60,10 +67,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       onClose();
     } catch {
       // Fallback for static hosting (e.g. Vercel without Express /api/auth/local-session)
+      const normalizedEmail = (profileEmail.trim() || 'reader@bookloop.local').toLowerCase();
+      const stableUid = `gmail_${normalizedEmail.replace(/[^a-z0-9]/g, '_')}`;
       const fallbackUser: UserProfile = {
-        id: `local-${Date.now()}`,
-        name: profileName.trim() || profileEmail.split('@')[0] || 'Reader',
-        email: profileEmail.trim() || 'reader@bookloop.local',
+        id: stableUid,
+        name: profileName.trim() || normalizedEmail.split('@')[0] || 'Reader',
+        email: normalizedEmail,
         avatarUrl: '',
         college: college || 'VTU Engineering Hub',
         university: university || 'VTU',
@@ -77,8 +86,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           studyHours: 0,
         },
       };
-      setMemorySessionToken(`local-${Date.now()}`);
-      onAuthenticated(fallbackUser, []);
+      const synced = await ensureFirestoreUser(fallbackUser);
+      setMemorySessionToken(`local-${stableUid}`);
+      onAuthenticated(synced, []);
       onClose();
     } finally {
       setLoading(false);
@@ -198,12 +208,73 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }
     } catch (err: any) {
       const msg = String(err?.message || '');
-      if (
-        (mode === 'register' || mode === 'login') &&
-        (msg.includes('failed') || msg.includes('Failed') || msg.includes('500') || msg.includes('NOT_FOUND') || msg.includes('404'))
-      ) {
-        signInLocally(name || email.split('@')[0], email);
-        return;
+      // Try Firebase Email/Password authentication so any Gmail account works globally
+      if (mode === 'register' || mode === 'login') {
+        try {
+          if (mode === 'register') {
+            const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+            if (name.trim()) {
+              await updateProfile(cred.user, { displayName: name.trim() }).catch(() => {});
+            }
+            const fbUserProfile: UserProfile = {
+              id: cred.user.uid,
+              name: name.trim() || email.split('@')[0] || 'Reader',
+              email: cred.user.email || email.trim(),
+              avatarUrl: '',
+              college: college || 'VTU Engineering Hub',
+              university: university || 'VTU',
+              branch: branch || 'AIML',
+              semester: semester || 2,
+              role: 'reader',
+              impactScore: { booksShared: 0, booksRead: 0, treesSaved: 0, studyHours: 0 },
+            };
+            const synced = await ensureFirestoreUser(fbUserProfile);
+            onAuthenticated(synced, []);
+            onClose();
+            return;
+          } else {
+            const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+            const fbUserProfile: UserProfile = {
+              id: cred.user.uid,
+              name: cred.user.displayName || email.split('@')[0] || 'Reader',
+              email: cred.user.email || email.trim(),
+              avatarUrl: cred.user.photoURL || '',
+              college: college || 'VTU Engineering Hub',
+              university: university || 'VTU',
+              branch: branch || 'AIML',
+              semester: semester || 2,
+              role: 'reader',
+              impactScore: { booksShared: 0, booksRead: 0, treesSaved: 0, studyHours: 0 },
+            };
+            const synced = await ensureFirestoreUser(fbUserProfile);
+            onAuthenticated(synced, []);
+            onClose();
+            return;
+          }
+        } catch (fbErr: any) {
+          const fbCode = fbErr?.code || '';
+          if (
+            fbCode === 'auth/wrong-password' ||
+            fbCode === 'auth/invalid-credential' ||
+            fbCode === 'auth/user-not-found' ||
+            fbCode === 'auth/email-already-in-use'
+          ) {
+            setError(fbErr?.message || 'Check your email and password.');
+            return;
+          }
+          // Fall back to local/Firestore-cached profile if Firebase Email/Password isn't enabled
+          if (
+            msg.includes('failed') ||
+            msg.includes('Failed') ||
+            msg.includes('500') ||
+            msg.includes('NOT_FOUND') ||
+            msg.includes('404') ||
+            fbCode === 'auth/operation-not-allowed'
+          ) {
+            await signInLocally(name || email.split('@')[0], email);
+            return;
+          }
+        }
       }
       setError(msg || 'Authentication failed. Please check your details.');
     } finally {
@@ -292,18 +363,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           >
             <span>{error}</span>
             {showLocalFallback && (
-              <button
-                type="button"
-                onClick={() =>
-                  signInLocally(
-                    name || (email ? email.split('@')[0] : 'Reader'),
-                    email || 'reader@bookloop.local'
-                  )
-                }
-                className="self-start px-3 py-1.5 rounded-full bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover transition-colors"
-              >
-                Continue as Local Reader Profile
-              </button>
+              <div className="flex flex-col gap-2 pt-1 border-t border-secondary/30">
+                <input
+                  type="email"
+                  value={quickGmail}
+                  onChange={(e) => setQuickGmail(e.target.value)}
+                  placeholder="Enter any Gmail (e.g. heygenai100@gmail.com)"
+                  aria-label="Enter any Gmail address to continue"
+                  className="w-full rounded-lg border border-outline-variant bg-white px-3 py-2 text-body-sm text-on-surface focus:outline-none focus:border-primary"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetEmail = (quickGmail || email || 'reader@bookloop.local').trim();
+                    signInLocally(name || targetEmail.split('@')[0], targetEmail);
+                  }}
+                  className="self-start px-3.5 py-1.5 rounded-full bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover transition-colors"
+                >
+                  Continue with This Gmail
+                </button>
+              </div>
             )}
           </div>
         )}
