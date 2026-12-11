@@ -4,7 +4,6 @@ import {
   auth,
   clearGmailAccessToken,
   getGmailAccessToken,
-  gmailAuthProvider,
   setGmailAccessToken,
 } from '../lib/firebase';
 import { apiFetch } from '../lib/api';
@@ -34,6 +33,7 @@ export const GmailSummaryModal: React.FC<GmailSummaryModalProps> = ({
 }) => {
   const [summary, setSummary] = useState<ReadingSummaryPayload | null>(null);
   const [loadingSummary, setLoadingSummary] = useState(false);
+  const [senderEmail, setSenderEmail] = useState(currentUser?.email || '');
   const [recipientEmail, setRecipientEmail] = useState(currentUser?.email || '');
   const [hasGmailToken, setHasGmailToken] = useState<boolean>(Boolean(getGmailAccessToken()));
   const [connectingGoogle, setConnectingGoogle] = useState(false);
@@ -99,7 +99,13 @@ export const GmailSummaryModal: React.FC<GmailSummaryModalProps> = ({
     if (!isOpen) return;
     setSentInfo(null);
     setErrorMsg(null);
+    // Clear any stale Gmail token if user switched accounts
+    const activeFbEmail = auth.currentUser?.email?.toLowerCase();
+    if (activeFbEmail && currentUser?.email && activeFbEmail !== currentUser.email.toLowerCase()) {
+      clearGmailAccessToken();
+    }
     setHasGmailToken(Boolean(getGmailAccessToken()));
+    setSenderEmail(currentUser?.email || '');
     setRecipientEmail(currentUser?.email || '');
     setSelectedDemoBookId((prev) => prev || books[0]?.id || '');
     fetchLiveSummary();
@@ -111,7 +117,14 @@ export const GmailSummaryModal: React.FC<GmailSummaryModalProps> = ({
     setErrorMsg(null);
     setConnectingGoogle(true);
     try {
-      const result = await signInWithPopup(auth, gmailAuthProvider);
+      const scopedProvider = new GoogleAuthProvider();
+      scopedProvider.addScope('https://www.googleapis.com/auth/gmail.send');
+      const hint = (senderEmail || currentUser.email || '').trim();
+      scopedProvider.setCustomParameters({
+        prompt: 'select_account',
+        ...(hint.includes('@') ? { login_hint: hint } : {}),
+      });
+      const result = await signInWithPopup(auth, scopedProvider);
       const cred = GoogleAuthProvider.credentialFromResult(result);
       const token = cred?.accessToken || null;
       if (!token) {
@@ -120,8 +133,9 @@ export const GmailSummaryModal: React.FC<GmailSummaryModalProps> = ({
       }
       setGmailAccessToken(token);
       setHasGmailToken(true);
-      if (result.user.email && !recipientEmail) {
-        setRecipientEmail(result.user.email);
+      if (result.user.email) {
+        setSenderEmail(result.user.email);
+        if (!recipientEmail) setRecipientEmail(result.user.email);
       }
     } catch (err: any) {
       if (err?.code === 'auth/popup-closed-by-user') {
@@ -195,8 +209,10 @@ export const GmailSummaryModal: React.FC<GmailSummaryModalProps> = ({
 
   const handleOpenGmailWebCompose = () => {
     if (!emailPreview) return;
+    const from = (senderEmail || currentUser.email || '').trim();
     const to = (recipientEmail || currentUser.email || '').trim();
-    const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+    const authParam = from.includes('@') ? `authuser=${encodeURIComponent(from)}&` : '';
+    const url = `https://mail.google.com/mail/?${authParam}view=cm&fs=1&to=${encodeURIComponent(
       to
     )}&su=${encodeURIComponent(emailPreview.subject)}&body=${encodeURIComponent(
       emailPreview.textBody
@@ -344,23 +360,41 @@ export const GmailSummaryModal: React.FC<GmailSummaryModalProps> = ({
                 </button>
               </div>
 
-              {/* Recipient Email & Preview */}
+              {/* Sender & Recipient Email + Preview */}
               <div className="flex flex-col gap-3">
-                <div>
-                  <label
-                    htmlFor="gmail-recipient"
-                    className="block font-label text-label-sm text-on-surface mb-1"
-                  >
-                    Recipient Gmail Address
-                  </label>
-                  <input
-                    id="gmail-recipient"
-                    type="email"
-                    value={recipientEmail}
-                    onChange={(e) => setRecipientEmail(e.target.value)}
-                    placeholder="you@gmail.com"
-                    className="w-full rounded-xl border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="gmail-sender"
+                      className="block font-label text-label-sm text-on-surface mb-1"
+                    >
+                      Sending From (Your Signed-In Gmail)
+                    </label>
+                    <input
+                      id="gmail-sender"
+                      type="email"
+                      value={senderEmail}
+                      onChange={(e) => setSenderEmail(e.target.value)}
+                      placeholder="your-signed-in@gmail.com"
+                      className="w-full rounded-xl border border-outline-variant bg-surface-container px-3.5 py-2.5 font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="gmail-recipient"
+                      className="block font-label text-label-sm text-on-surface mb-1"
+                    >
+                      Recipient Gmail Address
+                    </label>
+                    <input
+                      id="gmail-recipient"
+                      type="email"
+                      value={recipientEmail}
+                      onChange={(e) => setRecipientEmail(e.target.value)}
+                      placeholder="receiver@gmail.com"
+                      className="w-full rounded-xl border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
+                    />
+                  </div>
                 </div>
 
                 {/* Explicit Email Preview Box for Confirmation */}

@@ -6,7 +6,7 @@ import {
   signInWithPopup,
   updateProfile,
 } from 'firebase/auth';
-import { auth, googleAuthProvider, setGmailAccessToken } from '../lib/firebase';
+import { auth, clearGmailAccessToken, googleAuthProvider, setGmailAccessToken } from '../lib/firebase';
 import { ensureFirestoreUser } from '../lib/firestoreStore';
 import { apiFetch, setMemorySessionToken } from '../lib/api';
 import { EngineeringBranch, LibraryMembership, UserProfile } from '../types';
@@ -45,6 +45,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   if (!isOpen) return null;
 
   const signInLocally = async (profileName: string, profileEmail: string) => {
+    clearGmailAccessToken();
     setLoading(true);
     try {
       const data = await apiFetch<{
@@ -160,6 +161,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    clearGmailAccessToken();
     setError(null);
     setSuccessMsg(null);
     setLoading(true);
